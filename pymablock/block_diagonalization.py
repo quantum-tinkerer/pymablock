@@ -29,7 +29,7 @@ from pymablock.number_ordered_form import (
     _operator_sort_key,
     find_operators,
 )
-from pymablock.operator_embedding import Embedding
+from pymablock.operator_embedding import Embedding, _EmbeddingBlocks
 from pymablock.series import (
     BlockSeries,
     zero,
@@ -233,6 +233,7 @@ def block_diagonalize(
     )
     solver_options = {} if solver_options is None else dict(solver_options)
 
+    embedding_blocks = None
     if isinstance(subspace_eigenvectors, Embedding):
         if subspace_indices is not None:
             raise ValueError(
@@ -254,7 +255,20 @@ def block_diagonalize(
             raise NotImplementedError(
                 "Structured embeddings do not support fully_diagonalize."
             )
-        hamiltonian, solve_sylvester = subspace_eigenvectors._prepare(hamiltonian)
+        if not direct_solver:
+            raise NotImplementedError(
+                "Structured embeddings use an exact algebraic solver; direct_solver=False is unsupported."
+            )
+        if atol != _DEFAULT_ATOL:
+            raise NotImplementedError(
+                "Structured embeddings use exact coefficients and do not accept a numerical atol."
+            )
+        embedding_blocks = _EmbeddingBlocks(subspace_eigenvectors)
+        h0 = embedding_blocks.source_matrix(hamiltonian[(0,) * hamiltonian.n_infinite])
+        solve_sylvester = second_quantization._embedding_sylvester(embedding_blocks, h0)
+        # Validate the projector before lazy series evaluation.
+        embedding_blocks.frames
+        hamiltonian = embedding_blocks.convert(hamiltonian, diagonal_origin=True)
         subspace_eigenvectors = None
 
     use_implicit = False
@@ -428,9 +442,11 @@ def block_diagonalize(
 
             if isinstance(result, sympy.MatrixBase):
                 return result.applyfunc(
-                    lambda x: x
-                    if x.is_commutative
-                    else NumberOrderedForm.from_expr(x, operators)
+                    lambda x: (
+                        x
+                        if x.is_commutative
+                        else NumberOrderedForm.from_expr(x, operators)
+                    )
                 )
             raise TypeError(f"Unsupported second-quantized block type: {type(result)}")
 
@@ -644,7 +660,7 @@ def block_diagonalize(
 
     # Simplify the results and unwrap them for scalar inputs - convert 1x1 matrices back
     # to scalars
-    if operators:
+    if operators or embedding_blocks is not None:
 
         def create_postprocessing_eval(block_series):
             """Create an eval function that unwraps 1x1 matrices to scalars."""
@@ -655,9 +671,15 @@ def block_diagonalize(
                     return result
 
                 result = result.applyfunc(
-                    lambda x: x._poly_simplify()
-                    if isinstance(x, NumberOrderedForm)
-                    else x
+                    lambda x: (
+                        (
+                            x.as_expr()
+                            if not x.operators and x.embedding is None
+                            else x._poly_simplify()
+                        )
+                        if isinstance(x, NumberOrderedForm)
+                        else x
+                    )
                 )
 
                 if (
@@ -688,7 +710,7 @@ def operator_to_BlockSeries(
     operator: list | dict | BlockSeries | sympy.Matrix,
     *,
     name: str | None = None,
-    subspace_eigenvectors: tuple[Any, Any] | None = None,
+    subspace_eigenvectors: Embedding | tuple[Any, Any] | None = None,
     subspace_indices: tuple[int, ...] | None = None,
     implicit: bool = False,
     symbols: list[sympy.Symbol] | None = None,
@@ -735,7 +757,14 @@ def operator_to_BlockSeries(
     name:
         Name of the operator.
     subspace_eigenvectors :
-        A tuple describing the subspaces onto which the operator is projected
+        An `~pymablock.operator_embedding.Embedding` converts a second-quantized
+        observable into retained/complement blocks, including zeroth-order cross
+        blocks. Its references need not be eigenstates of the observable.
+        Generator embeddings produce target operators; reference lists produce
+        finite matrices. Floating coefficients are treated as their exact stored
+        rational values.
+
+        Alternatively, a tuple describing the subspaces onto which the operator is projected
         and separated into blocks. Each entry may be either a single basis
         ``V`` or, for non-Hermitian problems, a pair ``(R, L)`` of right and
         left basis vectors, with the single-basis form understood as
@@ -802,6 +831,11 @@ def operator_to_BlockSeries(
             raise ValueError("operator must be a square block series.")
 
         return operator
+
+    if isinstance(subspace_eigenvectors, Embedding):
+        if implicit:
+            raise ValueError("Structured embedding conversion does not use implicit mode")
+        return _EmbeddingBlocks(subspace_eigenvectors).convert(operator)
 
     # Separation into subspace_eigenvectors
     if not to_split:
