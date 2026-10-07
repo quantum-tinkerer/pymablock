@@ -372,7 +372,7 @@ def find_operators(expr: sympy.Expr) -> list[OperatorType]:
                 if atom.args[1].name == "LadderOp"
             ),
         ),
-        key=lambda op: (generator_types.index(type(op)), str(op.name)),
+        key=_operator_sort_key,
     )
 
 
