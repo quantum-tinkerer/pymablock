@@ -218,6 +218,8 @@ class Embedding(sympy.Expr):
         ``NotImplementedError``.
         """
         target = self._target_matrix(expression)
+        if self.args[0]:
+            return self._first_lattice.restrict(target[0, 0])
         w = self._retained_frame(target.rows)
         return self._format_output(w.adjoint() * target * w)
 

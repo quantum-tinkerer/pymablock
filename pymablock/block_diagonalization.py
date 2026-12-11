@@ -452,6 +452,12 @@ def block_diagonalize(
     # If solve_sylvester is not yet defined, use the diagonal one.
     if solve_sylvester is None or use_implicit or fully_diagonalize:
         diagonal = _extract_diagonal(H, atol, use_implicit, operators)
+        if embedding is not None:
+            sizes = (len(embedding._lattices), h0.rows)
+            diagonal = tuple(
+                np.zeros(size, dtype=object) if diag.ndim == 0 else diag
+                for diag, size in zip(diagonal, sizes, strict=True)
+            )
 
     if solve_sylvester is None:
         if not operators:
