@@ -31,6 +31,18 @@ One = sympy.S.One
 Tuple = sympy.Tuple
 
 
+def _is_linear_in(expr: sympy.Expr, number: sympy.Symbol) -> bool:
+    """Recognize structurally linear expressions without expanding products."""
+    if number not in expr.free_symbols or expr == number:
+        return True
+    if expr.is_Add:
+        return all(_is_linear_in(arg, number) for arg in expr.args)
+    if expr.is_Mul:
+        dependent = [arg for arg in expr.args if number in arg.free_symbols]
+        return len(dependent) == 1 and _is_linear_in(dependent[0], number)
+    return False
+
+
 # TODO: reimplement once https://github.com/sympy/sympy/issues/27385 is fixed.
 # Monkey patch sympy to override the sum method to ExpressionRawDomain.
 def _sum_sequentially(
@@ -1487,10 +1499,14 @@ class NumberOrderedForm(Operator):
         new_terms = {}
         for powers, coeff in self.args[1]:
             for power, number in zip(powers[self._n_inf_order :], binary_numbers):
+                if number not in coeff.free_symbols:
+                    continue
                 if power:
                     # Between binary creation and annihilation operators only
                     # occupation zero acts; do not sample a possible pole at one.
                     coeff = coeff.xreplace({number: Zero})
+                    continue
+                if _is_linear_in(coeff, number):
                     continue
                 coeff = (One - number) * coeff.xreplace(
                     {number: Zero}
