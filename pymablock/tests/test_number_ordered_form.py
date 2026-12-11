@@ -1881,6 +1881,29 @@ def test_export_elementary_adjoints_evaluate():
         assert NumberOrderedForm.from_expr(expected) == form
 
 
+@pytest.mark.parametrize("length", [1, 2, 3, 8])
+@pytest.mark.parametrize("operator_type", [fermion.FermionOp, pauli.SigmaMinus])
+def test_binary_linearization_preserves_factored_projector(length, operator_type):
+    operators = [operator_type(f"f{i:02}") for i in range(2 * length)]
+    numbers = [NumberOperator(op) for op in operators]
+    projector = sympy.prod(
+        up * (1 - down) + (1 - up) * down for up, down in zip(numbers[::2], numbers[1::2])
+    )
+    # Multiplication invokes binary linearization through the public interface.
+    result = NumberOrderedForm.from_expr(projector, operators=operators) * 1
+    coefficient = result.terms[(0,) * len(operators)]
+    assert sympy.count_ops(coefficient) <= 6 * length
+    if length <= 3:
+        for sector in product((0, 1), repeat=2 * length):
+            expected = int(all(up != down for up, down in zip(sector[::2], sector[1::2])))
+            assert (
+                coefficient.xreplace(
+                    dict(zip(result._number_operator_placeholders, sector))
+                )
+                == expected
+            )
+
+
 @pytest.mark.parametrize("operator", [fermion.FermionOp("c"), pauli.SigmaMinus("s")])
 @pytest.mark.parametrize("power", [-1, 1])
 def test_binary_linearization_only_samples_acting_occupations(operator, power):
