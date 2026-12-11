@@ -687,12 +687,9 @@ class NumberOrderedForm(Operator):
         if not operators:
             operators = find_operators(expr)
 
-        # Parse diagonal functions as a whole, including occupation exponents.
-        coefficient = expr.xreplace(
-            {n: _number_operator_to_placeholder(n) for n in expr.atoms(NumberOperator)}
-        )
-        if coefficient.is_commutative and not coefficient.has(*operator_types):
-            return cls(operators, {(0,) * len(operators): coefficient})
+        # Only commute numbers after ruling out ladders in the original expression.
+        if not expr.has(*operator_types):
+            return cls(operators, {(0,) * len(operators): expr})
         if isinstance(expr, sympy.Pow) and expr.exp.is_commutative is not True:
             raise ValueError("Operator-valued exponents require diagonal occupations")
 
@@ -743,19 +740,8 @@ class NumberOrderedForm(Operator):
             # Use the __pow__ method to handle the exponentiation
             return base_nof**exp
 
-        # Piecewise conditions and values share one diagonal occupation algebra.
         if isinstance(expr, sympy.Piecewise):
-            coefficient = expr.xreplace(
-                {
-                    n: _number_operator_to_placeholder(n)
-                    for n in expr.atoms(NumberOperator)
-                }
-            )
-            if coefficient.has(*operator_types):
-                raise ValueError(
-                    "Piecewise requires diagonal number-operator expressions"
-                )
-            return cls(operators, {(0,) * len(operators): coefficient})
+            raise ValueError("Piecewise requires diagonal number-operator expressions")
 
         # Handle function calls (like exp, sin, etc.)
         if isinstance(expr, sympy.Function):

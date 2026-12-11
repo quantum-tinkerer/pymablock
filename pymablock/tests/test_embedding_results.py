@@ -605,3 +605,39 @@ def test_division_policy(case, representation):
         assert h[0, 0, 2] == expected
     else:
         assert nof_matrix(h[0, 0, 2], [range(expected.rows)]) == expected
+
+
+def test_number_ladder_commutator_drive():
+    """A drive written with [N, a] keeps its second-order shift."""
+    a = BosonOp("a")
+    commutator = N(a) * a - a * N(a)
+    drive = commutator + Dagger(commutator)
+    H, *_ = block_diagonalize([N(a), drive])
+    assert H[0, 0, 2] == -1
+    H, *_ = block_diagonalize(
+        [N(a), drive], subspace_eigenvectors=Embedding({}, [{a: 0}, {a: 1}])
+    )
+    assert H[0, 0, 1] == -sympy.Matrix([[0, 1], [1, 0]])
+    assert H[0, 0, 2] == sympy.diag(0, -2)
+
+
+@pytest.mark.parametrize("offset", [0, 1])
+def test_full_diagonalization_independent_of_energy_origin(offset):
+    a = BosonOp("a")
+    H, *_ = block_diagonalize(
+        [N(a) * (N(a) - 1) + offset, a + Dagger(a)],
+        subspace_eigenvectors=Embedding({}, [{a: 0}, {a: 1}]),
+        fully_diagonalize=(0,),
+    )
+    assert H[0, 0, 2] == sympy.diag(0, -1)
+
+
+def test_parameter_factor_does_not_hide_spectator_pole():
+    """A generic parameter multiplying a vanishing occupation is not a safe gap."""
+    b, f, spin = BosonOp("b"), FermionOp("f"), SigmaMinus("s")
+    U = sympy.Symbol("U", positive=True)
+    H, *_ = block_diagonalize(
+        [3 + U * (N(b) + N(f)) * N(spin), spin + Dagger(spin)],
+        subspace_eigenvectors=Embedding({b: b, f: f}, {b: 0, f: 0, spin: 0}),
+    )
+    assert H[0, 0, 2].act((0, 1))[(0, 0)][1] == -1 / U

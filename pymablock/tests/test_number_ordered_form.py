@@ -2026,3 +2026,20 @@ def test_binary_interpolation_trusts_parameter_denominators():
     expected = (1 - n) / omega + n / (omega + k)
     linearized = form._linearize_binary_operators()
     assert linearized.terms == {(0,): expected}
+
+
+@pytest.mark.parametrize(
+    "operator", [boson.BosonOp("a"), pauli.SigmaMinus("s"), fermion.FermionOp("f")]
+)
+def test_from_expr_keeps_number_ladder_commutator(operator):
+    number = NumberOperator(operator)
+    commutator = number * operator - operator * number
+    assert NumberOrderedForm.from_expr(commutator) == NumberOrderedForm.from_expr(
+        -operator
+    )
+
+
+def test_from_expr_rejects_undeclared_number_operator():
+    a, b = boson.BosonOp("a"), boson.BosonOp("b")
+    with pytest.raises(ValueError):
+        NumberOrderedForm.from_expr(NumberOperator(a) + NumberOperator(b), operators=[a])

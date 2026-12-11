@@ -198,3 +198,14 @@ assert x*flag(b) - flag(b)*x != 0
         ],
         check=True,
     )
+
+
+def test_fixed_number_reduction_keeps_finite_sum_with_pole():
+    """A finite sum is not reduced through a pole of one of its terms."""
+    a, b = BosonOp("a"), BosonOp("b")
+    vacuum = s.Piecewise((1, s.Eq(NumberOperator(a), 0)), (0, True))
+    form = NumberOrderedForm.from_expr(
+        1 + 1 / (NumberOperator(a) + NumberOperator(b) + vacuum)
+    )
+    assert form.act((0, 0))[(0, 0)][1] == 2
+    assert form.act((1, 0))[(0, 0)][1] == 2

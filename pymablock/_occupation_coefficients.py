@@ -59,13 +59,22 @@ def _occupation_pole_possible(
 
     Scalar parameters are generic, so denominators containing them are trusted.
     """
-    denominator = sympy.denom(expression)
-    return (
-        denominator.free_symbols <= set(number_symbols)
-        and denominator.is_nonzero is not True
-    )
+    numbers = frozenset(number_symbols)
+    return _contains_occupation_pole(expression, numbers)
 
 
+@lru_cache(maxsize=4096)
+def _contains_occupation_pole(expression, numbers):
+    if isinstance(expression, Piecewise):
+        return False
+    if expression.is_Pow and expression.exp.is_negative:
+        for factor in sympy.Mul.make_args(expression.base):
+            if factor.free_symbols <= numbers and factor.is_nonzero is not True:
+                return True
+    return any(_contains_occupation_pole(arg, numbers) for arg in expression.args)
+
+
+@lru_cache(maxsize=1024)
 def _equal_value_indicator(left: sympy.Expr, right: sympy.Expr | int) -> sympy.Expr:
     """Return the scalar indicator of ``left == right`` (1 if equal, else 0).
 
@@ -170,19 +179,18 @@ def _simplify_on_fixed_numbers(
         background = coefficient.xreplace(inactive)
         # Keep a pole inside its original coefficient rather than spreading
         # undefined point values to the other occupation sectors.
-        if any(
-            _is_singular(expression.xreplace({n: v}))
-            or _occupation_pole_possible(expression.xreplace({n: v}), number_symbols)
-            for expression in (coefficient, background)
-            for v in values
-        ):
+        weights = {}
+        for v in sorted(values, key=sympy.default_sort_key):
+            selected = coefficient.xreplace({n: v})
+            base = background.xreplace({n: v})
+            if any(
+                _is_singular(value) or _occupation_pole_possible(value, number_symbols)
+                for value in (selected, base)
+            ):
+                break
+            weights[_equal_value_indicator(n, v)] = selected - base
+        if len(weights) != len(values):
             continue
-        weights = {
-            _equal_value_indicator(n, v): (
-                coefficient.xreplace({n: v}) - background.xreplace({n: v})
-            )
-            for v in sorted(values, key=sympy.default_sort_key)
-        }
         common = next(iter(weights.values()))
         # Extract weights even for affine sums so undistributed zeros cancel.
         # Equal weights can stay factored over all spectator modes. A background
