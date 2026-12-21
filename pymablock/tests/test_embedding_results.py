@@ -641,3 +641,27 @@ def test_parameter_factor_does_not_hide_spectator_pole():
         subspace_eigenvectors=Embedding({b: b, f: f}, {b: 0, f: 0, spin: 0}),
     )
     assert H[0, 0, 2].act((0, 1))[(0, 0)][1] == -1 / U
+
+
+@pytest.mark.parametrize("finite", [False, True])
+def test_returning_to_retained_states_is_not_resonant(finite):
+    """Spectator-dependent denominators do not hide that a cross block excludes W."""
+    c = [FermionOp(f"c{i}") for i in range(4)]
+    n = [N(op) for op in c]
+    f = FermionOp("f")
+    h_0 = n[0] * n[3] + n[1] * n[3] + n[2] * n[3]
+    v = c[3] * c[0]
+    reference = {c[0]: 0, c[1]: 1, c[2]: 0, c[3]: 1}
+    embedding = (
+        Embedding({}, reference=[reference, {**reference, c[0]: 1}])
+        if finite
+        else Embedding({f: c[0]}, reference=reference)
+    )
+    h_tilde, *_ = block_diagonalize([h_0, v + Dagger(v)], subspace_eigenvectors=embedding)
+    # |1101> with energy 2 couples to |0100> with energy 0: E = 1 + sqrt(1 + g**2).
+    for order, expected in ((2, sympy.Rational(1, 2)), (4, -sympy.Rational(1, 8))):
+        result = h_tilde[0, 0, order]
+        if finite:
+            assert result == sympy.diag(0, expected)
+        else:
+            assert (result - expected * N(f)).simplify().is_zero

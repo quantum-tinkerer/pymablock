@@ -311,6 +311,10 @@ $\Delta E$, the division
 5. otherwise returns $c/\Delta E$ conditional on the transition being active,
    and zero where an occupation-dependent factor of the coefficient vanishes.
 
+Terms that lead from a retained state back to a retained state do not belong to
+the coupling between the retained space and its complement. The solver removes
+them before dividing, since their energy difference is zero.
+
 Projector indicators select truncated or listed boson levels in both generator
 and reference-list formats. A nonzero resonant transition on such a sector raises
 `ValueError`. Binary sectors are never searched or enumerated. Some empty

@@ -290,6 +290,14 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
         )
         for row, offsets in embedding._column_offsets
     ]
+    # In target coordinates, these shifts lead from a retained state to a retained
+    # state. Cross blocks end in the complement, so such terms vanish identically,
+    # although their coefficients need not simplify to zero.
+    retained_shifts = {
+        (row, powers)
+        for (row, _), transfer in zip(embedding._lattices, embedding._transfers)
+        for powers in transfer.terms
+    }
     w = embedding._retained_frame(h0.rows)
     source_block_energies = (w.adjoint() * h0 * w).diagonal()
     diagonal_solver = solve_sylvester_2nd_quant([source_block_energies, h0.diagonal()])
@@ -308,9 +316,17 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
         for (i, j), entry in block.todok().items():
             if entry.is_zero:
                 continue
+            target = entry.target * lattice.projector
+            target = target._rebuild(
+                {
+                    powers: coefficient
+                    for powers, coefficient in target.terms.items()
+                    if (i, powers) not in retained_shifts
+                }
+            )
             divided = (
                 solve_scalar(
-                    entry.target * lattice.projector,
+                    target,
                     row_energies[i],
                     column_energies[j],
                 )
