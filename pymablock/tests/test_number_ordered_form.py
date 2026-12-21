@@ -1985,3 +1985,59 @@ def test_act_symbolic_boson_power(sign):
     form = NumberOrderedForm.from_expr((NumberOperator(a) + 1) * operator**k)
     with pytest.raises(NotImplementedError, match="concrete integers"):
         form.act((n,))
+
+
+def test_binary_normalization_does_not_introduce_spectator_numbers():
+    """Unused modes must not cause exponential growth of a local coefficient."""
+    operators = tuple(fermion.FermionOp(f"f{i:02}") for i in range(14))
+    n0, n1 = (NumberOperator(op) for op in operators[:2])
+    expression = n0 * n1 + (1 - n0) * n1
+    form = NumberOrderedForm.from_expr(expression, operators=operators)
+    coefficient = next(iter(form.terms.values()))
+    used = {
+        number
+        for op in operators[:2]
+        for number in NumberOrderedForm.from_expr(
+            NumberOperator(op), operators=operators
+        ).terms.values()
+    }
+    assert coefficient.free_symbols <= used
+    expected = next(
+        iter(NumberOrderedForm.from_expr(n1, operators=operators).terms.values())
+    )
+    assert sympy.expand(coefficient - expected) == 0
+
+
+def test_binary_linearization_cancels_removable_endpoint_pole():
+    """Cancel a removable pole before interpolating the two occupations."""
+    q = pauli.SigmaMinus("q")
+    n = _number_operator_to_placeholder(NumberOperator(q))
+    coefficient = sympy.Mul(n**2 - 1, sympy.Pow(n - 1, -1), evaluate=False)
+    value = NumberOrderedForm((q,), {(0,): coefficient}, validate=False)
+    assert value._linearize_binary_operators().terms[(0,)] == n + 1
+
+
+def test_binary_interpolation_trusts_parameter_denominators():
+    """Generic parameters do not block binary linearization, as before."""
+    omega, k = sympy.symbols("omega K", real=True)
+    s = pauli.SigmaMinus("s")
+    form = NumberOrderedForm.from_expr(1 / (omega + k * NumberOperator(s)))
+    n = form._number_operator_placeholders[0]
+    expected = (1 - n) / omega + n / (omega + k)
+    linearized = form._linearize_binary_operators()
+    assert linearized.terms == {(0,): expected}
+
+
+def test_binary_linearization_keeps_poles_in_their_sector():
+    """A pole at one occupation does not change the other occupations."""
+    a, f, g = boson.BosonOp("a"), fermion.FermionOp("f"), fermion.FermionOp("g")
+    n_a, n_f, n_g = map(NumberOperator, (a, f, g))
+    for expression in (n_g**2 / (n_f - 2 * n_f**2), 1 / (n_a + n_f)):
+        form = NumberOrderedForm.from_expr(expression, operators=[a, f, g])
+        simplified = form.simplify()
+        for state in (
+            (0, 1, 0),
+            (0, 1, 1),
+            (1, 0, 0) if expression.has(n_a) else (1, 1, 1),
+        ):
+            assert simplified.act(state) == form.act(state)

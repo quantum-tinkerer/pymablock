@@ -17,6 +17,11 @@ from sympy.physics.quantum.commutator import Commutator
 from sympy.physics.quantum.fermion import FermionOp
 from sympy.physics.quantum.operatorordering import normal_ordered_form
 
+from pymablock._occupation_coefficients import (
+    _is_singular,
+    _occupation_pole_possible,
+)
+
 __all__ = [
     "NumberOperator",
     "NumberOrderedForm",
@@ -339,11 +344,6 @@ def _number_operator_to_placeholder(op: NumberOperator) -> sympy.Symbol:
         f"number_operator_placeholder_{op.args[0]}_{op.args[1]}",
         integer=True,
     )
-
-
-def _is_singular(expression: sympy.Expr) -> bool:
-    """Return whether an evaluated expression contains an infinity or NaN."""
-    return expression.has(sympy.zoo, sympy.nan, sympy.oo, -sympy.oo)
 
 
 class NumberOrderedForm(Operator):
@@ -1584,11 +1584,12 @@ class NumberOrderedForm(Operator):
 
         return self._rebuild(new_terms)
 
-    def _linearize_binary_operators(self):
-        """Convert coefficients with binary number operators to linear form.
+    def _linearize_binary_operators(self) -> "NumberOrderedForm":
+        """Reduce binary-number dependence while preserving unresolved poles.
 
-        This method applies `f(n_a) = (1 - n_a ) * f(0) + n_a * f(1)` to all binary
-        number operators (fermions and spins) in the terms of this NumberOrderedForm.
+        Interpolate each fermion or spin number with ``f(n) = (1-n) f(0) + n f(1)``.
+        If either endpoint is singular even after cancellation, leave that number's
+        dependence unchanged so the pole cannot corrupt other occupation sectors.
         """
         if not (
             binary_numbers := [
@@ -1611,9 +1612,21 @@ class NumberOrderedForm(Operator):
                     continue
                 if _is_linear_in(coeff, number):
                     continue
-                coeff = (One - number) * coeff.xreplace(
-                    {number: Zero}
-                ) + number * coeff.xreplace({number: One})
+                values = tuple(coeff.xreplace({number: n}) for n in (Zero, One))
+                # An unresolved pole must remain meromorphic. Evaluating at its
+                # singular binary point would corrupt every other sector too.
+                if any(map(_is_singular, values)):
+                    reduced = sympy.cancel(coeff)
+                    values = tuple(reduced.xreplace({number: n}) for n in (Zero, One))
+                    if any(map(_is_singular, values)):
+                        continue
+                # Endpoint denominators can hide spectator occupation poles.
+                if any(
+                    _occupation_pole_possible(value, self._number_operator_placeholders)
+                    for value in values
+                ):
+                    continue
+                coeff = (One - number) * values[0] + number * values[1]
             new_terms[powers] = coeff
         return self._rebuild(new_terms)
 

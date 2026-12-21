@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made randomized tests reproducible with pytest-randomly without using NumPy's legacy global random number generator.
 - Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
 - Fixed `NumberOrderedForm.xreplace` silently corrupting number-dependent coefficients when replacing a mode; like `subs`, it now raises a `ValueError`.
+- Preserved poles in occupation-dependent coefficients during simplification of fermion and spin numbers, so that a singular occupation no longer corrupts the others.
 
 ### Added
 
