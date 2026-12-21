@@ -1925,3 +1925,21 @@ def test_from_expr_rejects_undeclared_number_operator():
     a, b = boson.BosonOp("a"), boson.BosonOp("b")
     with pytest.raises(ValueError):
         NumberOrderedForm.from_expr(NumberOperator(a) + NumberOperator(b), operators=[a])
+
+
+def test_xreplace_rejects_mode_replacement():
+    """Like subs, xreplace does not rename or replace the modes of a form."""
+    a, b = boson.BosonOp("a"), boson.BosonOp("b")
+    nof = NumberOrderedForm.from_expr(NumberOperator(a) * a + 2)
+    for rule in ({a: b}, {Dagger(a): Dagger(b)}):
+        with pytest.raises(ValueError, match="Cannot replace operators"):
+            nof.xreplace(rule)
+
+
+def test_xreplace_scalar_with_number_operator():
+    """New number operators in coefficients enter the placeholder algebra."""
+    a = boson.BosonOp("a")
+    g = sympy.Symbol("g")
+    form = NumberOrderedForm.from_expr(g * a)
+    result = form.xreplace({g: NumberOperator(a)})
+    assert result == NumberOrderedForm.from_expr(NumberOperator(a) * a)

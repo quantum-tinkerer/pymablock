@@ -6,7 +6,7 @@ and number operators in the middle.
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import sympy
 from packaging.specifiers import SpecifierSet
@@ -1635,6 +1635,21 @@ class NumberOrderedForm(Operator):
                 *(Tuple(powers, coeff.subs(old, new)) for powers, coeff in self.args[1])
             )
         )
+
+    def _xreplace(
+        self, rule: Mapping[sympy.Basic, sympy.Basic]
+    ) -> tuple[sympy.Basic, bool]:
+        """Replace exact subexpressions in coefficients; mode replacement is rejected."""
+        if self in rule:
+            return rule[self], True
+        if any(op in rule or Dagger(op) in rule for op in self.operators):
+            raise ValueError("Cannot replace operators in NumberOrderedForm.")
+        terms, changed = self.args[1]._xreplace(rule)
+        if not changed:
+            return self, False
+        # Revalidate replacements that introduce new number operators.
+        result = self._rebuild(terms)
+        return result.func(*result.args), True
 
     def filter_terms(
         self, conditions: tuple[tuple[sympy.core.Expr, ...], ...], keep: bool = False

@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `BlockSeries` accepting negative perturbative orders, which now raise `IndexError` instead of potentially returning an incorrect term.
 - Made randomized tests reproducible with pytest-randomly without using NumPy's legacy global random number generator.
 - Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
+- Fixed `NumberOrderedForm.xreplace` silently corrupting number-dependent coefficients when replacing a mode; like `subs`, it now raises a `ValueError`.
 
 ### Added
 
