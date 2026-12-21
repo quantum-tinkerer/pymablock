@@ -258,13 +258,11 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
 
     Notes
     -----
-    Both intra-block and cross-block solves use ``solve_scalar``.
-    Cross blocks solve ``(H0 X - X H0) P = Y P`` in target coordinates. For a
-    reference list, column energies are translated to the first reference.
-    Non-diagonal H0 raises ValueError. A nonzero transition with a zero gap
-    on a projector-selected occupation raises ValueError in either embedding
-    format. Inactive transitions give zero; unresolved parameter poles stay
-    symbolic. Binary sectors are never enumerated.
+    Cross blocks solve ``(H0 X - X H0) P = Y P`` in target coordinates. For generated
+    states ``solve_scalar`` keeps occupations symbolic: inactive transitions give
+    zero, unresolved poles stay symbolic, and binary sectors are never enumerated.
+    For explicit states every energy gap is a scalar. Non-diagonal H0, and a nonzero
+    transition with a zero gap, raise ValueError.
 
     """
     lattice = embedding._lattice
@@ -279,15 +277,47 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
     row_energies = [
         NumberOrderedForm(target_operators, {vacuum: e}) for e in target_energies
     ]
-    # In target coordinates, these shifts lead from a retained state to a retained
-    # state. Cross blocks end in the complement, so such terms vanish identically,
-    # although their coefficients need not simplify to zero.
-    retained_shifts = {
-        (row, powers) for row, transfer in embedding._columns for powers in transfer.terms
-    }
     w = embedding._retained_frame(h0.rows)
     source_energies = (w.adjoint() * h0 * w).diagonal()
     diagonal_solver = solve_sylvester_2nd_quant([source_energies, h0.diagonal()])
+
+    # Cross blocks end in the complement, so terms that lead from a retained state to
+    # a retained state vanish identically. Both functions below drop them, because
+    # their energy gap is zero and their coefficients need not simplify to zero.
+    def divide_on_lattice(
+        target: NumberOrderedForm, row: int, _col: int
+    ) -> NumberOrderedForm:
+        """Divide transitions from generated states by occupation-dependent gaps."""
+        target = target * lattice.projector
+        terms = {powers: c for powers, c in target.terms.items() if any(powers)}
+        return solve_scalar(target._rebuild(terms), row_energies[row], row_energies[0])
+
+    retained = {
+        (row, powers) for row, transfer in embedding._columns for powers in transfer.terms
+    }
+
+    def divide_at_state(
+        target: NumberOrderedForm, row: int, col: int
+    ) -> NumberOrderedForm:
+        """Divide transitions from an explicit state by their scalar energy gaps."""
+        terms = {}
+        for powers, (final, amplitude) in target.act(lattice._reference_state).items():
+            if (row, powers) in retained:
+                continue
+            final_energy = target_energies[row].xreplace(
+                dict(zip(lattice._target_numbers, final))
+            )
+            gap = sympy.factor(final_energy - source_energies[col].as_expr())
+            if gap != 0:
+                terms[powers] = target.terms[powers] / gap
+            elif sympy.simplify(amplitude) != 0:
+                raise ValueError(
+                    "Cannot solve the Sylvester equation: the right-hand side is nonzero "
+                    "but the energy difference is zero (degenerate channel)."
+                )
+        return target._rebuild(terms)
+
+    divide = divide_on_lattice if embedding._single_reference else divide_at_state
 
     def solve_sylvester(
         value: sympy.MatrixBase, index: tuple[int, ...]
@@ -303,24 +333,7 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
         for (i, j), entry in block.todok().items():
             if entry.is_zero:
                 continue
-            target = entry.target * lattice.projector
-            target = target._rebuild(
-                {
-                    powers: coefficient
-                    for powers, coefficient in target.terms.items()
-                    if (i, powers) not in retained_shifts
-                }
-            )
-            divided = (
-                solve_scalar(
-                    target,
-                    row_energies[i],
-                    row_energies[0]
-                    if embedding._single_reference
-                    else source_energies[j],
-                )
-                * lattice.projector
-            )
+            divided = divide(entry.target, i, j) * lattice.projector
             entries[i, j] = entry.func(divided, entry.embedding, entry.side)
         result = sympy.ImmutableSparseMatrix(*block.shape, entries)
         return -result.adjoint() if reverse else result

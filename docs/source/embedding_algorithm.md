@@ -315,12 +315,15 @@ Terms that lead from a retained state back to a retained state do not belong to
 the coupling between the retained space and its complement. The solver removes
 them before dividing, since their energy difference is zero.
 
-Projector indicators select truncated or listed boson levels in both generator
-and reference-list formats. A nonzero resonant transition on such a sector raises
-`ValueError`. Binary sectors are never searched or enumerated. Some empty
-combinations of indicators, such as mutually exclusive `floor` conditions or
-$\delta(n+m,1)\,\delta(n,2)$ with nonnegative occupations, are not recognized
-as zero and cause a spurious error instead of a wrong value.
+Projector indicators select truncated boson levels, where a nonzero resonant
+transition raises `ValueError`. Binary sectors are never searched or enumerated.
+Some empty combinations of indicators, such as mutually exclusive `floor`
+conditions or $\delta(n+m,1)\,\delta(n,2)$ with nonnegative occupations, are not
+recognized as zero and cause a spurious error instead of a wrong value.
+
+An explicit list of states needs none of these rules. All occupations are known,
+so every energy difference is a scalar, and any nonzero resonant transition raises
+`ValueError`.
 
 Resonances that the rules above cannot detect remain poles of the result. The
 effective Hamiltonian is then valid away from those parameter values.

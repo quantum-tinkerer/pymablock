@@ -665,3 +665,18 @@ def test_returning_to_retained_states_is_not_resonant(finite):
             assert result == sympy.diag(0, expected)
         else:
             assert (result - expected * N(f)).simplify().is_zero
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_explicit_states_raise_at_binary_resonance(order):
+    """A degenerate coupling raises for every ordering of the listed states."""
+    c, d, e = map(FermionOp, "cde")
+    v = Dagger(e) * c + d * c
+    states = [{c: 1, d: 0, e: 0}, {c: 0, d: 0, e: 0}][::order]
+    with pytest.raises(ValueError, match="degenerate"):
+        # The state |100> has the same energy as |001>, outside the list.
+        h_tilde, *_ = block_diagonalize(
+            [N(c) + N(e) + 3 * N(d) * N(e), v + Dagger(v)],
+            subspace_eigenvectors=Embedding({}, reference=states),
+        )
+        h_tilde[0, 0, 2]
