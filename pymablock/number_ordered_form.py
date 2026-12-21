@@ -609,7 +609,7 @@ class NumberOrderedForm(Operator):
             return expr
 
         # For scalar expressions (no operators)
-        if not expr.has(*operator_types, NumberOperator):
+        if expr.is_commutative and not expr.has(*operator_types, NumberOperator):
             # Return a NumberOrderedForm with no operators and a single term
             operators = operators or []
             return cls(
@@ -624,6 +624,8 @@ class NumberOrderedForm(Operator):
         # conjugates before any function is evaluated on a number operator.
         if not expr.has(*operator_types):
             return cls(operators, {(Zero,) * len(operators): expr})
+        if isinstance(expr, sympy.Pow) and expr.exp.is_commutative is not True:
+            raise ValueError("Operator-valued exponents require diagonal occupations")
 
         # Handle Add expressions by converting each term and summing
         if isinstance(expr, sympy.Add):

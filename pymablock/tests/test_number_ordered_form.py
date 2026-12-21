@@ -10,6 +10,7 @@ from sympy.physics.quantum import (
     Commutator,
     Dagger,
     HermitianOperator,
+    Operator,
     boson,
     fermion,
     pauli,
@@ -1886,3 +1887,41 @@ def test_bilateral_downward_shift_has_no_boundary_guard():
     number = form._number_operator_placeholders[0]
     assert form.terms == {(0,): 1 / number}
     assert form.terms[(0,)].subs(number, -2) == -sympy.Rational(1, 2)
+
+
+@pytest.mark.parametrize(
+    "expression", [sympy.Symbol("x", commutative=False), Operator("A")]
+)
+def test_from_expr_rejects_unsupported_noncommutative_factors(expression):
+    a = boson.BosonOp("a")
+    for value in (expression, expression * a):
+        with pytest.raises(ValueError):
+            NumberOrderedForm.from_expr(value)
+
+
+def test_diagonal_occupation_powers():
+    a = boson.BosonOp("a")
+    n = NumberOperator(a)
+    parity = NumberOrderedForm.from_expr((-1) ** n)
+    assert (a * parity + parity * a).simplify().as_expr() == 0
+    form = NumberOrderedForm.from_expr((1 + n) ** 2048)
+    assert form.terms == {(0,): (1 + _number_operator_to_placeholder(n)) ** 2048}
+    with pytest.raises(ValueError):
+        NumberOrderedForm.from_expr(2**a)
+
+
+@pytest.mark.parametrize(
+    "operator", [boson.BosonOp("a"), pauli.SigmaMinus("s"), fermion.FermionOp("f")]
+)
+def test_from_expr_keeps_number_ladder_commutator(operator):
+    number = NumberOperator(operator)
+    commutator = number * operator - operator * number
+    assert NumberOrderedForm.from_expr(commutator) == NumberOrderedForm.from_expr(
+        -operator
+    )
+
+
+def test_from_expr_rejects_undeclared_number_operator():
+    a, b = boson.BosonOp("a"), boson.BosonOp("b")
+    with pytest.raises(ValueError):
+        NumberOrderedForm.from_expr(NumberOperator(a) + NumberOperator(b), operators=[a])

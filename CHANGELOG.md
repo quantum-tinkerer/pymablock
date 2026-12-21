@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject distinct symbols with the same name and different assumptions in symbolic input, including when `symbols` is supplied explicitly.
 - Fixed `BlockSeries` accepting negative perturbative orders, which now raise `IndexError` instead of potentially returning an incorrect term.
 - Made randomized tests reproducible with pytest-randomly without using NumPy's legacy global random number generator.
+- Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
 
 ### Added
 
