@@ -463,3 +463,17 @@ def test_embedding_scalar_projected_h0(listed):
         [projector, a + a.adjoint()], subspace_eigenvectors=Embedding({}, reference)
     )
     assert h[0, 0, 2] == (s.Matrix([[1]]) if listed else 1)
+
+
+def test_ring_closing_hop_has_no_spectator_strings():
+    """The fermionic signs of intermediate sites cancel in a spin exchange."""
+    up = [FermionOp(f"u{i}") for i in range(5)]
+    down = [FermionOp(f"d{i}") for i in range(5)]
+    spins = [SigmaMinus(f"s{i}") for i in range(5)]
+    embedding = Embedding(
+        {spin: Dagger(d) * u for spin, u, d in zip(spins, up, down)},
+        reference={**dict.fromkeys(up, 0), **dict.fromkeys(down, 1)},
+    )
+    exchange = Dagger(up[4]) * up[0] * Dagger(down[0]) * down[4]
+    result = embedding.restrict(exchange)
+    assert result.terms == {(1, 0, 0, 0, -1): -1}

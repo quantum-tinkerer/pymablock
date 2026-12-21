@@ -717,13 +717,14 @@ class _Lattice:
         if powers is None:
             return self._source_zero
         shifted = {q: q - p for q, p in zip(self.source_occupations, powers)}
-        # The phase has unit modulus on the retained domain. Its ratio cancels
-        # unchanged factors without expanding binary occupation identities.
+        # The phase has unit modulus on the retained domain. Conjugate instead of
+        # dividing, so that no occupations are left in a denominator and the
+        # binary identities below can remove the unchanged factors.
         amplitude = (
             target_amplitude
             / self._source_amplitude(powers)
             * self._phase
-            / self._phase.xreplace(shifted)
+            * sympy.conjugate(self._phase.xreplace(shifted))
         )
         # NOF coefficients sit between creation and annihilation operators.
         # A binary transition fixes its input occupation; spectators stay symbolic.
@@ -739,7 +740,7 @@ class _Lattice:
         coefficient = sympy.factor_terms(amplitude.xreplace(initial))
         return NumberOrderedForm(
             self._source_operators, {powers: coefficient}, validate=False
-        )
+        )._linearize_binary_operators()
 
     def restrict(self, target: NumberOrderedForm) -> NumberOrderedForm:
         """Return ``W† target W`` by translating each term to the source algebra."""
