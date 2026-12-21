@@ -15,8 +15,8 @@ Notation used in this module:
 - A list of explicit states defines a finite source. The *frame* W has one column
   per reference, placed in that reference's target row. Column j is ``T_j W_1``:
   the normalized target monomial ``T_j`` carries the first state onto state j.
-  ``_Lattice`` stores the compiled maps and algebra; ``Embedding`` owns the symbolic
-  identity, ordered lattice collection, and frame.
+  ``_Lattice`` stores the compiled maps and algebra of the first reference;
+  ``Embedding`` owns the symbolic identity, the monomials ``T_j``, and the frame.
 - An *amplitude* is the matrix element of a ladder monomial between occupation
   states.
 """
@@ -136,7 +136,7 @@ class Embedding(sympy.Expr):
         generators: Mapping,
         reference: Mapping | Sequence,
     ) -> Self:
-        """Build the symbolic isometry and compile its occupation lattices."""
+        """Build the symbolic isometry and compile its occupation lattice."""
         references = _parse_references(reference)
         if not isinstance(generators, (Mapping, sympy.Dict)):
             raise TypeError("Generators must be a mapping")
@@ -162,22 +162,13 @@ class Embedding(sympy.Expr):
                 )
             )
         self = sympy.Expr.__new__(cls, generators, states)
-        self._lattices = cls._build_lattices(generators, references)
-        self._transfers = tuple(
-            self._first_lattice.transfer(lattice) for _, lattice in self._lattices
+        self._lattice = _Lattice(dict(generators), dict(references[0][1]))
+        # Each column's target row, and the monomial that carries the lattice
+        # reference onto that column's state.
+        self._columns = tuple(
+            (int(row), self._lattice.transfer(dict(state))) for row, state in references
         )
         return self
-
-    @staticmethod
-    def _build_lattices(generators: sympy.Dict, references: sympy.Tuple) -> tuple:
-        """Compile the generated source or the explicit reference states."""
-        lattices = []
-        for row, reference in references:
-            if lattices and set(reference) != set(lattices[0][1].target_operators):
-                raise ValueError("Every reference must declare the same target modes")
-            lattice = _Lattice(dict(generators), dict(reference))
-            lattices.append((int(row), lattice))
-        return tuple(lattices)
 
     def _printed_arguments(self, printer) -> list[str]:
         """Print reconstructible public constructor arguments."""
@@ -219,7 +210,7 @@ class Embedding(sympy.Expr):
         """
         target = self._target_matrix(expression)
         if self.args[0]:
-            return self._first_lattice.restrict(target[0, 0])
+            return self._lattice.restrict(target[0, 0])
         w = self._retained_frame(target.rows)
         return self._format_output(w.adjoint() * target * w)
 
@@ -233,7 +224,7 @@ class Embedding(sympy.Expr):
     ) -> sympy.MatrixBase:
         """Parse a target operator, or a matrix of them, into a square matrix of NOFs."""
         if not isinstance(expression, sympy.MatrixBase):
-            if any(row for row, _ in self._lattices):
+            if any(row for row, _ in self._columns):
                 raise ValueError(
                     "Nonzero reference matrix indices require a matrix target"
                 )
@@ -242,10 +233,10 @@ class Embedding(sympy.Expr):
             raise TypeError("Matrix targets require a list of reference states")
         if expression.rows != expression.cols:
             raise ValueError("Target matrices must be square")
-        if any(row >= expression.rows for row, _ in self._lattices):
+        if any(row >= expression.rows for row, _ in self._columns):
             raise ValueError("Reference matrix index lies outside the target matrix")
         return sympy.ImmutableSparseMatrix(
-            expression.applyfunc(self._first_lattice.parse_target)
+            expression.applyfunc(self._lattice.parse_target)
         )
 
     def _format_output(
@@ -263,12 +254,7 @@ class Embedding(sympy.Expr):
             return result[0, 0]
         return result
 
-    # The full frame: indexed lattices and block matrices.
-
-    @property
-    def _first_lattice(self) -> _Lattice:
-        """Return the compiled lattice at the first reference."""
-        return self._lattices[0][1]
+    # The full frame: block matrices of maps.
 
     @cached_property
     def _first_embedding(self) -> Embedding:
@@ -281,8 +267,8 @@ class Embedding(sympy.Expr):
 
     def _retained_frame(self, rows: int) -> sympy.MatrixBase:
         """Return the frame W: one column ``T_j W_1`` per reference, in its target row."""
-        w = sympy.zeros(rows, len(self._lattices))
-        for col, ((row, _), transfer) in enumerate(zip(self._lattices, self._transfers)):
+        w = sympy.zeros(rows, len(self._columns))
+        for col, (row, transfer) in enumerate(self._columns):
             w[row, col] = _EmbeddedMap(transfer, self._first_embedding, 1)
         return sympy.ImmutableMatrix(w)
 
@@ -290,25 +276,6 @@ class Embedding(sympy.Expr):
         """Return Q = 1 - W W† when a complement block is needed."""
         w = self._retained_frame(rows)
         return sympy.eye(rows) - w * w.adjoint()
-
-    @property
-    def _column_offsets(self) -> tuple:
-        """Return each column's target row and translation from the first reference."""
-        first = self._first_lattice
-        return tuple(
-            (
-                row,
-                {
-                    n: r - r1
-                    for n, r, r1 in zip(
-                        first._target_numbers,
-                        lattice._reference_state,
-                        first._reference_state,
-                    )
-                },
-            )
-            for row, lattice in self._lattices
-        )
 
 
 class _EmbeddedMap(sympy.Expr):
@@ -322,7 +289,7 @@ class _EmbeddedMap(sympy.Expr):
             raise ValueError("A map's side must be +1 (X W) or -1 (W† X)")
         if not isinstance(embedding.args[1], sympy.Dict):
             raise TypeError("Reference-list embeddings require a matrix frame")
-        target = target._expand_operators(embedding._first_lattice.target_operators)
+        target = target._expand_operators(embedding._lattice.target_operators)
         if not target:
             return sympy.S.Zero
         return sympy.Expr.__new__(cls, target, embedding, sympy.Integer(side))
@@ -376,7 +343,7 @@ class _EmbeddedMap(sympy.Expr):
 
     def _multiply(self, other, *, reverse=False):
         """Contract maps, or lift a square factor adjacent to the source space."""
-        lattice = self.embedding._first_lattice
+        lattice = self.embedding._lattice
         if isinstance(other, _EmbeddedMap):
             left, right = (other, self) if reverse else (self, other)
             if left.embedding != right.embedding or left.side == right.side:
@@ -421,7 +388,7 @@ class _EmbeddedMap(sympy.Expr):
         return type(self)(self.target.adjoint(), self.embedding, -self.side)
 
     def _eval_is_zero(self):
-        projector = self.embedding._first_lattice.projector
+        projector = self.embedding._lattice.projector
         on_lattice = (
             self.target * projector if self.side == 1 else projector * self.target
         )
@@ -822,14 +789,15 @@ class _Lattice:
             result += term
         return self.projector * result * self.projector
 
-    def transfer(self, lattice: _Lattice) -> NumberOrderedForm:
-        """Return the normalized target monomial between two explicit reference states.
+    def transfer(self, state: Mapping) -> NumberOrderedForm:
+        """Return the normalized target monomial from the reference to another state.
 
         Its matrix element includes fermionic ordering signs.
         """
-        powers = tuple(
-            a - b for a, b in zip(self._reference_state, lattice._reference_state)
-        )
+        operators, occupations = _ordered_reference_state(state)
+        if operators != self.target_operators:
+            raise ValueError("Every reference must declare the same target modes")
+        powers = tuple(a - b for a, b in zip(self._reference_state, occupations))
         if not any(powers):
             return self.target_identity
         monomial = NumberOrderedForm(self.target_operators, {powers: sympy.S.One})

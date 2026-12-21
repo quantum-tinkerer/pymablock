@@ -267,7 +267,7 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
     symbolic. Binary sectors are never enumerated.
 
     """
-    lattice = embedding._first_lattice
+    lattice = embedding._lattice
     target_operators = lattice.target_operators
     if any(i != j or any(any(p) for p in x.terms) for (i, j), x in h0.todok().items()):
         raise ValueError("Structured embeddings currently require diagonal H0")
@@ -279,28 +279,15 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
     row_energies = [
         NumberOrderedForm(target_operators, {vacuum: e}) for e in target_energies
     ]
-    column_energies = [
-        NumberOrderedForm(
-            target_operators,
-            {
-                vacuum: target_energies[row].xreplace(
-                    {n: n + offset for n, offset in offsets.items()}
-                )
-            },
-        )
-        for row, offsets in embedding._column_offsets
-    ]
     # In target coordinates, these shifts lead from a retained state to a retained
     # state. Cross blocks end in the complement, so such terms vanish identically,
     # although their coefficients need not simplify to zero.
     retained_shifts = {
-        (row, powers)
-        for (row, _), transfer in zip(embedding._lattices, embedding._transfers)
-        for powers in transfer.terms
+        (row, powers) for row, transfer in embedding._columns for powers in transfer.terms
     }
     w = embedding._retained_frame(h0.rows)
-    source_block_energies = (w.adjoint() * h0 * w).diagonal()
-    diagonal_solver = solve_sylvester_2nd_quant([source_block_energies, h0.diagonal()])
+    source_energies = (w.adjoint() * h0 * w).diagonal()
+    diagonal_solver = solve_sylvester_2nd_quant([source_energies, h0.diagonal()])
 
     def solve_sylvester(
         value: sympy.MatrixBase, index: tuple[int, ...]
@@ -328,7 +315,9 @@ def _solve_sylvester_embedding(h0: sympy.MatrixBase, embedding: Embedding) -> Ca
                 solve_scalar(
                     target,
                     row_energies[i],
-                    column_energies[j],
+                    row_energies[0]
+                    if embedding._single_reference
+                    else source_energies[j],
                 )
                 * lattice.projector
             )

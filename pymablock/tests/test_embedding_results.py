@@ -57,7 +57,7 @@ def test_mixed_source_second_order(finite):
         assert h[0, 0, 2] == expected
     else:
         expected = NumberOrderedForm.from_expr(
-            -N(f) * N(s) ** 2 / 3, operators=embedding._first_lattice._source_operators
+            -N(f) * N(s) ** 2 / 3, operators=embedding._lattice._source_operators
         )
         assert (h[0, 0, 2] - expected).applyfunc(sympy.simplify).is_zero
 

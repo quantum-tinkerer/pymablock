@@ -65,11 +65,11 @@ def test_mixed_spin_and_fermions_against_fock_matrices(reverse, interleave):
     target_states = list(product((0, 1), repeat=4))
     columns = []
     direct = {first: left, second: right}
-    for state in product((0, 1), repeat=len(backend._first_lattice._source_operators)):
-        values = dict(zip(backend._first_lattice._source_operators, state, strict=True))
+    for state in product((0, 1), repeat=len(backend._lattice._source_operators)):
+        values = dict(zip(backend._lattice._source_operators, state, strict=True))
         baseline = tuple(int(op == down) for op in modes)
         column = np.eye(16)[:, target_states.index(baseline)]
-        for source in reversed(backend._first_lattice._source_operators):
+        for source in reversed(backend._lattice._source_operators):
             if values[source]:
                 raising = (
                     matrices[Dagger(up)] @ matrices[down]
@@ -89,7 +89,7 @@ def test_mixed_spin_and_fermions_against_fock_matrices(reverse, interleave):
     finite_embedding = Embedding({}, reference=[references[i] for i in order])
     selected = [target_states.index(tuple(ref[op] for op in modes)) for ref in references]
     source_matrices = occupation_matrices(
-        backend._first_lattice._source_operators,
+        backend._lattice._source_operators,
         [(0, 1)] * 3,
     )
     for expression in (
@@ -166,13 +166,13 @@ def test_normalized_generator_lift_and_map_contracts(reference):
     assert_matrix_equal(target(w_map * w_map.adjoint()), w * w.T)
     for S in (1, s, s.adjoint(), N(s), s + s.adjoint()):
         value = F.from_expr(S, operators=(s,))
-        assert_matrix_equal(target(e._first_lattice.lift(value)), w * source(value) * w.T)
+        assert_matrix_equal(target(e._lattice.lift(value)), w * source(value) * w.T)
         assert_matrix_equal(target((w_map * value).target) * w, w * source(value))
     for X in (a, a.adjoint(), a**2, a.adjoint() * a**2, N(a), sp.sqrt(N(a) + 1)):
-        x = e._first_lattice.parse_target(X)
+        x = e._lattice.parse_target(X)
         assert_matrix_equal(source(e.restrict(x)), w.T * target(x) * w)
         for Y in (1, a, a.adjoint()):
-            y = e._first_lattice.parse_target(Y)
+            y = e._lattice.parse_target(Y)
             assert_matrix_equal(
                 target((x * w_map) * (w_map.adjoint() * y)),
                 target(x) * w * w.T * target(y),
@@ -198,7 +198,7 @@ def test_lift_preserves_fermion_order_and_number_coefficients():
     ):
         value = F.from_expr(S, operators=(f, g))
         assert_matrix_equal(
-            nof_matrix(e._first_lattice.lift(value)._expand_operators((c, d))),
+            nof_matrix(e._lattice.lift(value)._expand_operators((c, d))),
             w * nof_matrix(value) * w.T,
         )
 
@@ -209,7 +209,7 @@ def test_lift_bilateral_numbers():
     for S in (b, b.adjoint(), N(b), b.adjoint() * N(b) * b):
         value = F.from_expr(S, operators=(b,))
         assert_matrix_equal(
-            nof_matrix(e._first_lattice.lift(value), [range(-4, 3)]),
+            nof_matrix(e._lattice.lift(value), [range(-4, 3)]),
             nof_matrix(value, [range(-2, 5)]),
         )
 
@@ -218,7 +218,7 @@ def test_existing_nof_conversion_preserves_values():
     a, b, s = BosonOp("a"), BosonOp("b"), SigmaMinus("s")
     e = Embedding({s: a}, reference={a: 0, b: 0})
     value = F.from_expr(sp.sqrt(N(a) + 1) * a.adjoint(), operators=(a,))
-    result = e._first_lattice.parse_target(value)
+    result = e._lattice.parse_target(value)
     assert_matrix_equal(
         nof_matrix(result, [range(4), range(2)]),
         sp.kronecker_product(nof_matrix(value, [range(4)]), sp.eye(2)),
@@ -331,7 +331,7 @@ def test_correlated_boson_projector():
     """The conserved number difference selects equal target occupations."""
     a, b, q = map(BosonOp, ("a", "b", "q"))
     embedding = Embedding({q: (N(a) + 1) ** (-s.S.Half) * a * b}, reference={a: 0, b: 0})
-    actual = nof_matrix(embedding._first_lattice.projector, [range(3)] * 2)
+    actual = nof_matrix(embedding._lattice.projector, [range(3)] * 2)
     assert actual == s.diag(*(int(i == j) for i, j in product(range(3), repeat=2)))
 
 
@@ -341,11 +341,11 @@ def test_floquet_projector_selects_integer_sublattice():
 
     target, source = LadderOp("target"), LadderOp("source")
     embedding = Embedding({source: target**2}, reference={target: 1})
-    assert nof_matrix(embedding._first_lattice.projector, [range(-3, 4)]) == s.diag(
+    assert nof_matrix(embedding._lattice.projector, [range(-3, 4)]) == s.diag(
         1, 0, 1, 0, 1, 0, 1
     )
     assert nof_matrix(
-        embedding._first_lattice.lift(F.from_expr(N(source))), [range(-3, 4)]
+        embedding._lattice.lift(F.from_expr(N(source))), [range(-3, 4)]
     ) == s.diag(-2, 0, -1, 0, 0, 0, 1)
 
 
@@ -427,7 +427,7 @@ def test_target_division_excludes_unselected_poles(generic_gap):
 
     a, q = BosonOp("a"), SigmaMinus("q")
     e = Embedding({q: a}, reference={a: 0})
-    lattice = e._first_lattice
+    lattice = e._lattice
     omega, alpha = sp.symbols("omega alpha", nonzero=True)
     gap = omega + alpha * N(a) if generic_gap else N(a) - 2
     divided = solve_scalar(lattice.projector, gap, 0) * lattice.projector
@@ -446,7 +446,7 @@ def test_target_division_excludes_unselected_poles(generic_gap):
 def test_lattice_consumers_normalize_equal_nofs():
     """Inject the same mode-list substitution that SymPy's equality cache permits."""
     a, b, q = BosonOp("a"), BosonOp("b"), SigmaMinus("q")
-    lattice = Embedding({q: a}, reference={a: 0})._first_lattice
+    lattice = Embedding({q: a}, reference={a: 0})._lattice
     plain = F((), {(): sp.Integer(2)})
     cached = F((a, b), {(0, 0): sp.Integer(2)})
     assert plain == cached and hash(plain) == hash(cached)

@@ -414,7 +414,7 @@ def block_diagonalize(
         operators = ()
 
     if embedding is not None:
-        operators = embedding._first_lattice.target_operators
+        operators = embedding._lattice.target_operators
         scalar_input = embedding._single_reference
 
     # To handle the second-quantized problem, convert the Hamiltonian to our
@@ -453,7 +453,7 @@ def block_diagonalize(
     if solve_sylvester is None or use_implicit or fully_diagonalize:
         diagonal = _extract_diagonal(H, atol, use_implicit, operators)
         if embedding is not None:
-            sizes = (len(embedding._lattices), h0.rows)
+            sizes = (len(embedding._columns), h0.rows)
             diagonal = tuple(
                 np.zeros(size, dtype=object) if diag.ndim == 0 else diag
                 for diag, size in zip(diagonal, sizes, strict=True)
@@ -659,7 +659,7 @@ def block_diagonalize(
     # to scalars
     if operators or embedding is not None:
         source_operators = (
-            embedding._first_lattice._source_operators if embedding is not None else None
+            embedding._lattice._source_operators if embedding is not None else None
         )
 
         def create_postprocessing_eval(block_series):
