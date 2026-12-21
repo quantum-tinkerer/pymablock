@@ -2043,3 +2043,17 @@ def test_from_expr_rejects_undeclared_number_operator():
     a, b = boson.BosonOp("a"), boson.BosonOp("b")
     with pytest.raises(ValueError):
         NumberOrderedForm.from_expr(NumberOperator(a) + NumberOperator(b), operators=[a])
+
+
+def test_linearization_keeps_independent_modes_factored():
+    """Linearizing a product of local projectors grows linearly with their number."""
+    pairs = [(fermion.FermionOp(f"a{i}"), fermion.FermionOp(f"b{i}")) for i in range(5)]
+    numbers = [
+        tuple(_number_operator_to_placeholder(NumberOperator(op)) for op in pair)
+        for pair in pairs
+    ]
+    local = [n * (1 - m) + m * (1 - n) for n, m in numbers]
+    operators = [op for ops in zip(*pairs) for op in ops]
+    projector = NumberOrderedForm(operators, {(0,) * 10: sympy.prod(local)})
+    squared = projector * projector
+    assert set(sympy.Mul.make_args(squared.terms[(0,) * 10])) == set(local)
