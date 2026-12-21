@@ -6,6 +6,7 @@ import numpy as np
 import sympy
 from sympy.physics.quantum.boson import BosonOp
 
+from pymablock._occupation_coefficients import _divide_by_energy_gap
 from pymablock.number_ordered_form import (
     LadderOp,
     NumberOperator,
@@ -20,48 +21,16 @@ __all__ = [
 ]
 
 
-def _diagonal_coefficient(expression: NumberOrderedForm | sympy.Expr) -> sympy.Expr:
-    """Return the coefficient of an expression containing only number operators."""
-    if not isinstance(expression, NumberOrderedForm):
-        return sympy.sympify(expression)
+def _diagonal_coefficient(expression: NumberOrderedForm) -> sympy.Expr:
+    """Extract a diagonal NOF's scalar number coefficient.
+
+    Reject ladder shifts: the zero-shift coefficient is the only allowed term.
+    """
     if not expression.is_particle_conserving():
         raise ValueError(
             "Diagonal second-quantized Hamiltonians must contain only number operators."
         )
     return next(iter(expression.terms.values()), sympy.S.Zero)
-
-
-def _divide_binary_sectors(
-    numerator: sympy.Expr,
-    denominator: sympy.Expr,
-    variables: tuple[sympy.Symbol, ...],
-) -> sympy.Expr:
-    """Solve denominator * x = numerator at each combination of occupations 0 and 1.
-
-    Choose x = 0 when the numerator is zero, even if the denominator is zero.
-    Raise ValueError when the denominator is zero but the numerator is not.
-    Return an expression in the occupation variables that combines the results.
-    """
-    if numerator.is_zero:
-        return sympy.S.Zero
-    for index, variable in enumerate(variables):
-        if variable not in numerator.free_symbols | denominator.free_symbols:
-            continue
-        samples = [
-            _divide_binary_sectors(
-                numerator.xreplace({variable: value}),
-                denominator.xreplace({variable: value}),
-                variables[index + 1 :],
-            )
-            for value in (sympy.S.Zero, sympy.S.One)
-        ]
-        return samples[0] + variable * (samples[1] - samples[0])
-    if denominator.is_zero:
-        raise ValueError(
-            "Cannot solve the Sylvester equation: the right-hand side is nonzero "
-            "but the energy difference is zero."
-        )
-    return numerator / denominator
 
 
 def solve_scalar(
@@ -112,12 +81,12 @@ def solve_scalar(
         return sympy.S.Zero
 
     Y = NumberOrderedForm.from_expr(Y)
+    H_ii, H_jj = (NumberOrderedForm.from_expr(h) for h in (H_ii, H_jj))
     for diagonal_operator in (H_ii, H_jj):
-        if isinstance(diagonal_operator, NumberOrderedForm):
-            Y, _ = Y._combine_operators(diagonal_operator)
+        Y, _ = Y._combine_operators(diagonal_operator)
     operators = Y.operators
-    H_ii = _diagonal_coefficient(H_ii)
-    H_jj = _diagonal_coefficient(H_jj)
+    H_ii = _diagonal_coefficient(H_ii._expand_operators(operators))
+    H_jj = _diagonal_coefficient(H_jj._expand_operators(operators))
     binary_numbers = Y._number_operator_placeholders[Y._n_inf_order :]
 
     shifts = Y.terms
@@ -171,20 +140,21 @@ def solve_scalar(
             for number, power in zip(binary_numbers, shift[Y._n_inf_order :])
             if power
         }
-        new_shifts[shift] = _divide_binary_sectors(
+        new_shifts[shift] = _divide_by_energy_gap(
             sign * coeff.xreplace(fixed),
             denominator.xreplace(fixed),
-            tuple(number for number in binary_numbers if number not in fixed),
+            tuple(Y._number_operator_placeholders),
+            nonnegative_numbers=tuple(
+                n
+                for op, n in zip(Y.operators, Y._number_operator_placeholders)
+                if not isinstance(op, LadderOp)
+            ),
         )
 
-    result = (
-        NumberOrderedForm(
-            operators=Y.args[0],
-            terms=new_shifts,
-        )
-        ._cancel_binary_operator_numbers()
-        ._linearize_binary_operators()
-    )
+    result = NumberOrderedForm(
+        operators=Y.args[0],
+        terms=new_shifts,
+    )._cancel_binary_operator_numbers()
 
     if diagonal:
         result -= result.adjoint()
@@ -205,7 +175,7 @@ def solve_sylvester_2nd_quant(
         Tuple of lists of expressions representing the diagonal Hamiltonian blocks.
     hermitian :
         Whether to use anti-Hermitian symmetry of the solution within diagonal
-        blocks. Set to False for general non-Hermitian sources.
+        blocks. Set to False for general non-Hermitian right-hand sides.
 
     Returns
     -------
@@ -214,7 +184,12 @@ def solve_sylvester_2nd_quant(
         computes the element-wise solution to the Sylvester equation for those
         diagonal Hamiltonian blocks. Each entry is computed by ``solve_scalar``,
         including its choice of zero for undetermined fermion and spin matrix
-        elements and its ``ValueError`` when the equation has no solution.
+        elements. An exposed zero energy difference for a nonzero right-hand
+        side raises ``ValueError``. Explicit occupation selections can expose
+        such a gap, but integer roots are not searched, and neither are binary
+        sectors, because their number grows exponentially with the number of
+        fermion and spin modes. Other resonances remain symbolic poles; the
+        result is valid only away from them.
 
     """
     eigs = [

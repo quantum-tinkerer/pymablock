@@ -4,6 +4,17 @@ This document explains the conceptual foundations of the second quantization too
 Specifically, it covers the implementation of number-ordered forms and the solution of Sylvester equations, which are the basis for Pymablock's approach to second quantization.
 We illustrate how our approach works with all common types of second-quantized operators.
 
+## Resonances in effective models
+
+Second-quantized Sylvester solutions divide on the transition's support. A zero
+energy gap made explicit by the input or an occupation-selection indicator raises
+`ValueError` when the coupling is nonzero. The solver does not search binary
+occupation sectors or integer roots; other resonances remain symbolic poles.
+A result without an exception therefore does not guarantee that all occupation sectors are
+nonresonant. Substitute the occupations of interest into the coefficients before
+using the effective model in those sectors. A zero right-hand side selects the
+zero solution, including where the gap also vanishes.
+
 ## Number-Ordered Forms
 
 ### Concept and Significance
@@ -208,11 +219,20 @@ The generalization to multiple modes follows the same pattern: for each mode, ap
 
 For fermions and spins, we first combine terms in $Y$ with the same creation and annihilation operators.
 Since $a^\dagger N_a=N_a a=0$, we set $N_a=0$ in the coefficient for each mode that has a creation or annihilation operator.
-We then evaluate the fraction at occupations 0 and 1 for each remaining fermion and spin mode.
-At each choice of occupations, we set the solution coefficient to zero if the numerator is zero, including when the denominator is also zero.
+The solution coefficient is the numerator divided by the energy difference, except that we choose zero wherever the numerator is zero, including when the denominator is also zero.
 For example, the equation $N_a X=N_a$ requires $X=1$ at occupation 1 and leaves $X$ undetermined at occupation 0.
 Choosing zero at occupation 0 gives the operator solution $X=N_a$.
 If the numerator is nonzero and the denominator is identically zero, the equation has no solution and the solver raises `ValueError`.
+
+The solver keeps the fraction factored instead of evaluating it at all combinations of occupations, whose number grows exponentially with the number of modes.
+If a projector in the numerator fixes an occupation, the fraction is evaluated at that occupation.
+The solver then recognizes two cases where the denominator cannot vanish: a nonzero constant plus occupations with coefficients of the same sign, and a denominator with a parameter that does not multiply an occupation, because parameters are treated as generic.
+For example, $\Delta+\sum_i U_i N_i$ remains a single denominator.
+Otherwise the result is a `Piecewise` that is zero where the numerator vanishes.
+
+The solver does not search the occupations for resonances.
+An unresolved denominator such as $N_a+N_b-1$ remains, and the result is valid away from its poles.
+Calling `simplify()` on the result reduces its dependence on fermion and spin occupations where this does not cross a pole.
 
 In Pymablock, the {autolink}`~pymablock.second_quantization.solve_sylvester_2nd_quant` function implements this approach.
 

@@ -6,6 +6,7 @@ import sympy as s
 from sympy.physics.quantum.boson import BosonOp
 
 from pymablock._occupation_coefficients import (
+    _divide_by_energy_gap,
     _equal_value_indicator,
     _simplify_on_fixed_numbers,
 )
@@ -171,3 +172,16 @@ def test_fixed_number_reduction_keeps_finite_sum_with_pole():
     )
     assert form.act((0, 0))[(0, 0)][1] == 2
     assert form.act((1, 0))[(0, 0)][1] == 2
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Indicator algebra does not infer exclusivity of different floor conditions",
+)
+def test_mutually_exclusive_floor_indicators():
+    """Even and odd sublattice supports have an empty intersection."""
+
+    n = s.Symbol("n", integer=True)
+    even = _equal_value_indicator(n / 2, s.floor(n / 2))
+    odd = _equal_value_indicator((n - 1) / 2, s.floor((n - 1) / 2))
+    assert _divide_by_energy_gap(even * odd, s.S.Zero, (n,)) == 0

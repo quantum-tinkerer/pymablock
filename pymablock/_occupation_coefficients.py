@@ -1,6 +1,29 @@
-"""Scalar occupation coefficients of number-ordered forms."""
+"""Scalar occupation coefficients and their pole-handling contract.
 
-from collections.abc import Collection, Iterator
+Coefficients are amplitudes at middle occupations. Division first applies
+occupations selected by indicators. A defined zero transition has zero solution even at zero gap. An exposed
+zero gap with nonzero coefficient raises ValueError; unresolved resonances remain
+symbolic poles. Scalar parameters are generic. No binary sectors or integer roots
+are enumerated, so a returned expression does not certify nonresonance everywhere.
+
+Occupation conditions have four Piecewise shapes:
+
+* Indicators: ((1, Eq(x, v)), (0, True)); sums and products build projectors.
+* Boundary guards: ((0, Eq(n, i) | ...), (c, True)), suppressing poles where
+  downward ladder factors vanish.
+* Inactive transitions: ((0, inactive), (c / gap, True)).
+* Point splits: ((value at v, Eq(n, v)), (rest, True)).
+
+Only indicators are read back as fixed occupations. Other shapes remain branches:
+multiplying a pole by a zero indicator would evaluate 0 * infinity. Affine
+indicators split active sectors; indicator algebra recognizes zero coefficients
+before a zero-gap error and zero maps on their retained domain. Some empty
+combinations (mutually exclusive floor conditions, or delta(n+m, 1) * delta(n, 2)
+with nonnegative occupations) are not recognized and can cause a spurious
+ValueError. Nothing is evaluated outside the sector it belongs to.
+"""
+
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from functools import lru_cache
 
 import sympy
@@ -92,6 +115,35 @@ def _iter_fixed_number_indicators(
                 break
 
 
+def _vanishes_by_indicator_algebra(
+    coefficient: sympy.Expr, number_symbols: Collection[sympy.Symbol] = ()
+) -> bool:
+    """Return whether a coefficient is zero by the algebra of its indicators.
+
+    An indicator of an affine occupation equality splits the coefficient into
+    the sector where it holds, evaluated by substitution, and its complement.
+    The remaining indicators only use ``delta**2 == delta``, which SymPy applies
+    when expanding. Some empty combinations, such as mutually exclusive floor
+    conditions or ``delta(n + m, 1) * delta(n, 2)`` with nonnegative occupations,
+    are not recognized. Nothing is evaluated outside the sector it belongs to.
+    """
+    if coefficient == 0:
+        return True
+    for delta, n, value in _iter_fixed_number_indicators(coefficient, number_symbols):
+        return _vanishes_by_indicator_algebra(
+            coefficient.xreplace({delta: sympy.S.Zero}), number_symbols
+        ) and _vanishes_by_indicator_algebra(
+            coefficient.xreplace({n: value}), number_symbols
+        )
+    indicators = [delta for delta in coefficient.atoms(Piecewise) if _is_indicator(delta)]
+    if not indicators:
+        return False
+    try:
+        return sympy.Poly(coefficient, *indicators, domain=sympy.EXRAW).is_zero
+    except sympy.polys.polyerrors.PolynomialError:
+        return False
+
+
 @lru_cache(maxsize=1024)
 def _simplify_on_fixed_numbers(
     coefficient: sympy.Expr,
@@ -149,3 +201,99 @@ def _simplify_on_fixed_numbers(
             else sum(delta * weight for delta, weight in weights.items())
         )
     return coefficient
+
+
+def _divide_by_energy_gap(
+    coefficient: sympy.Expr,
+    energy_gap: sympy.Expr,
+    number_symbols: Sequence[sympy.Symbol] = (),
+    nonnegative_numbers: Sequence[sympy.Symbol] = (),
+) -> sympy.Expr:
+    """Return coefficient / energy_gap, choosing zero for inactive 0/0 channels.
+
+    Ordinary cancellation can lose an inactive transition: n/n must be zero at
+    n=0, not one everywhere. Occupations fixed by indicators are evaluated
+    directly; otherwise the quotient is conditional on the transition being active.
+    The NOF coefficient is the amplitude at the middle occupations.
+    ``number_symbols`` are occupation coordinates
+    and other symbols are generic parameters; ``nonnegative_numbers`` only avoids
+    unnecessary conditionals. A literal zero gap with a nonzero coefficient raises
+    ValueError; other resonances remain symbolic poles and are not searched for.
+    """
+    if coefficient == 0:
+        return sympy.S.Zero
+    # Divide by the factored gap, but inspect its expanded form.
+    energy_gap = sympy.factor(energy_gap)
+    expanded_gap = sympy.cancel(energy_gap)
+    arguments = coefficient, energy_gap
+
+    def divide_after_substitution(
+        substitution: Mapping[sympy.Expr, sympy.Expr],
+    ) -> sympy.Expr:
+        selected_coefficient, selected_gap = (
+            expression.xreplace(substitution) for expression in arguments
+        )
+        return _divide_by_energy_gap(
+            selected_coefficient,
+            selected_gap,
+            number_symbols,
+            nonnegative_numbers,
+        )
+
+    variables = set(number_symbols)
+    point = next(
+        _iter_fixed_number_indicators(coefficient, variables & energy_gap.free_symbols),
+        None,
+    )
+    if point is not None:
+        delta, n, v = point
+        return sympy.Piecewise(
+            (divide_after_substitution({n: v}), sympy.Eq(n, v)),
+            (divide_after_substitution({delta: sympy.S.Zero}), True),
+        )
+    if expanded_gap == 0:
+        if _vanishes_by_indicator_algebra(coefficient, variables):
+            return sympy.S.Zero
+        raise ValueError(
+            "Cannot solve the Sylvester equation: the right-hand side is nonzero "
+            "but the energy difference is zero (degenerate channel)."
+        )
+    # Generic scalar parameters are not tuned to occupation resonances. Keep
+    # their quotients compact rather than expanding conditional expressions.
+    gap = expanded_gap.as_numer_denom()[0]
+    for parameter in gap.free_symbols - variables:
+        parameter_coefficient = gap.coeff(parameter)
+        if (
+            parameter_coefficient.is_Atom
+            and parameter_coefficient.is_zero is False
+            and not parameter_coefficient.free_symbols & variables
+        ):
+            return coefficient / energy_gap
+    quotient = coefficient / energy_gap
+    if not energy_gap.free_symbols & variables:
+        return quotient
+    # A constant plus occupations with the same sign cannot vanish. Inspect
+    # numeric coefficients only, rather than asking the assumptions engine to
+    # prove a general expression nonzero.
+    constant, rest = expanded_gap.as_coeff_Add()
+    if constant and all(
+        factor in set(nonnegative_numbers)
+        and (coefficient * constant).is_positive is True
+        for coefficient, factor in (
+            term.as_coeff_Mul() for term in sympy.Add.make_args(rest)
+        )
+    ):
+        return quotient
+    factors = (factor.as_numer_denom()[0] for factor in sympy.Mul.make_args(coefficient))
+    inactive = sympy.Or(
+        *(
+            sympy.Eq(factor, 0, evaluate=False)
+            for factor in factors
+            if factor.free_symbols & variables
+        )
+    )
+    # A meromorphic coefficient has no defined zero at its poles. Its numerator
+    # can vanish there without making the virtual channel inactive.
+    coefficient_denominator = sympy.together(coefficient).as_numer_denom()[1]
+    inactive = sympy.And(inactive, sympy.Ne(coefficient_denominator, 0))
+    return sympy.Piecewise((0, inactive), (quotient, True), evaluate=False)

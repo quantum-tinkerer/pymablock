@@ -2055,3 +2055,15 @@ def test_linearization_keeps_independent_modes_factored():
     projector = NumberOrderedForm(operators, {(0,) * 10: sympy.prod(local)})
     squared = projector * projector
     assert set(sympy.Mul.make_args(squared.terms[(0,) * 10])) == set(local)
+
+
+def test_binary_interpolation_preserves_spectator_pole():
+    from pymablock.second_quantization import solve_scalar
+
+    b, f = boson.BosonOp("b"), fermion.FermionOp("f")
+    result = solve_scalar(
+        sympy.S.One, NumberOperator(b) + NumberOperator(f), sympy.S.Zero
+    )
+    assert result.act((0, 1)) == {(0, 0): ((0, 1), 1)}
+    assert result.simplify().act((0, 1)) == result.act((0, 1))
+    assert result.simplify().act((1, 0)) == result.act((1, 0))
