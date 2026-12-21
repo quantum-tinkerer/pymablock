@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
 - Fixed `NumberOrderedForm.xreplace` silently corrupting number-dependent coefficients when replacing a mode; like `subs`, it now raises a `ValueError`.
 - Preserved poles in occupation-dependent coefficients during simplification of fermion and spin numbers, so that a singular occupation no longer corrupts the others.
+- Avoided exponential growth of products of number-dependent factors acting on different fermion and spin modes.
 
 ### Added
 

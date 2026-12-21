@@ -1612,11 +1612,14 @@ class NumberOrderedForm(Operator):
                     continue
                 if _is_linear_in(coeff, number):
                     continue
-                values = tuple(coeff.xreplace({number: n}) for n in (Zero, One))
+                # Interpolate only the factors containing this number, so that
+                # factors acting on independent modes stay separate.
+                spectators, dependent = coeff.as_independent(number, as_Add=False)
+                values = tuple(dependent.xreplace({number: n}) for n in (Zero, One))
                 # An unresolved pole must remain meromorphic. Evaluating at its
                 # singular binary point would corrupt every other sector too.
                 if any(map(_is_singular, values)):
-                    reduced = sympy.cancel(coeff)
+                    reduced = sympy.cancel(dependent)
                     values = tuple(reduced.xreplace({number: n}) for n in (Zero, One))
                     if any(map(_is_singular, values)):
                         continue
@@ -1626,7 +1629,7 @@ class NumberOrderedForm(Operator):
                     for value in values
                 ):
                     continue
-                coeff = (One - number) * values[0] + number * values[1]
+                coeff = spectators * ((One - number) * values[0] + number * values[1])
             new_terms[powers] = coeff
         return self._rebuild(new_terms)
 

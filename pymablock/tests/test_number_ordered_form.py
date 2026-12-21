@@ -2041,3 +2041,17 @@ def test_binary_linearization_keeps_poles_in_their_sector():
             (1, 0, 0) if expression.has(n_a) else (1, 1, 1),
         ):
             assert simplified.act(state) == form.act(state)
+
+
+def test_linearization_keeps_independent_modes_factored():
+    """Linearizing a product of local projectors grows linearly with their number."""
+    pairs = [(fermion.FermionOp(f"a{i}"), fermion.FermionOp(f"b{i}")) for i in range(5)]
+    numbers = [
+        tuple(_number_operator_to_placeholder(NumberOperator(op)) for op in pair)
+        for pair in pairs
+    ]
+    local = [n * (1 - m) + m * (1 - n) for n, m in numbers]
+    operators = [op for ops in zip(*pairs) for op in ops]
+    projector = NumberOrderedForm(operators, {(0,) * 10: sympy.prod(local)})
+    squared = projector * projector
+    assert set(sympy.Mul.make_args(squared.terms[(0,) * 10])) == set(local)
