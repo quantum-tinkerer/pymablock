@@ -1,8 +1,7 @@
 """Scalar occupation coefficients and their pole-handling contract.
 
 Coefficients are amplitudes at middle occupations. Division first applies
-occupations selected by indicators, including truncated boson levels and reference
-lists. A defined zero transition has zero solution even at zero gap. An exposed
+occupations selected by indicators. A defined zero transition has zero solution even at zero gap. An exposed
 zero gap with nonzero coefficient raises ValueError; unresolved resonances remain
 symbolic poles. Scalar parameters are generic. No binary sectors or integer roots
 are enumerated, so a returned expression does not certify nonresonance everywhere.
@@ -31,7 +30,7 @@ import sympy
 from sympy.functions.elementary.piecewise import Piecewise
 
 
-# The two scans below run on every coefficient built during perturbation theory.
+# The scans below run on every coefficient built during perturbation theory.
 # `Basic.has` walks the whole tree on each call, while coefficients of successive
 # orders share most of their subtrees. Caching the recursion per node visits each
 # shared subtree once; this removes most of the scanning overhead in spin and

@@ -687,9 +687,11 @@ class NumberOrderedForm(Operator):
         if not operators:
             operators = find_operators(expr)
 
-        # Only commute numbers after ruling out ladders in the original expression.
+        # Pure number expressions are scalar coefficients, including Piecewise
+        # conditions. Substitution also turns operator adjoints into scalar
+        # conjugates before any function is evaluated on a number operator.
         if not expr.has(*operator_types):
-            return cls(operators, {(0,) * len(operators): expr})
+            return cls(operators, {(Zero,) * len(operators): expr})
         if isinstance(expr, sympy.Pow) and expr.exp.is_commutative is not True:
             raise ValueError("Operator-valued exponents require diagonal occupations")
 

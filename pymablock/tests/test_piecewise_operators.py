@@ -147,19 +147,6 @@ def test_fixed_number_background_indicators_cancel():
     assert _simplify_on_fixed_numbers(coefficient, (n,), (n,)) == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Indicator algebra does not infer exclusivity of different floor conditions",
-)
-def test_mutually_exclusive_floor_indicators():
-    """Even and odd sublattice supports have an empty intersection."""
-
-    n = s.Symbol("n", integer=True)
-    even = _equal_value_indicator(n / 2, s.floor(n / 2))
-    odd = _equal_value_indicator((n - 1) / 2, s.floor((n - 1) / 2))
-    assert _divide_by_energy_gap(even * odd, s.S.Zero, (n,)) == 0
-
-
 @pytest.mark.parametrize("quotient", [False, True])
 def test_fixed_number_reduction_preserves_spectator_poles(quotient):
     from pymablock.operator_embedding import Embedding
@@ -209,3 +196,16 @@ def test_fixed_number_reduction_keeps_finite_sum_with_pole():
     )
     assert form.act((0, 0))[(0, 0)][1] == 2
     assert form.act((1, 0))[(0, 0)][1] == 2
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Indicator algebra does not infer exclusivity of different floor conditions",
+)
+def test_mutually_exclusive_floor_indicators():
+    """Even and odd sublattice supports have an empty intersection."""
+
+    n = s.Symbol("n", integer=True)
+    even = _equal_value_indicator(n / 2, s.floor(n / 2))
+    odd = _equal_value_indicator((n - 1) / 2, s.floor((n - 1) / 2))
+    assert _divide_by_energy_gap(even * odd, s.S.Zero, (n,)) == 0

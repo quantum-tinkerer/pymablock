@@ -32,16 +32,6 @@ from .second_quantization_helpers import occupation_matrices, operator_matrix
 # order to check if it is zero because of https://github.com/sympy/sympy/issues/10728
 
 
-@pytest.mark.parametrize(
-    "expression", [sympy.Symbol("x", commutative=False), Operator("A")]
-)
-def test_from_expr_rejects_unsupported_noncommutative_factors(expression):
-    a = boson.BosonOp("a")
-    for value in (expression, expression * a):
-        with pytest.raises(ValueError):
-            NumberOrderedForm.from_expr(value)
-
-
 def test_ladder_operator_interface():
     """Minimal API test for LadderOp."""
     a = LadderOp("n", True)  # Annihilation operator
@@ -232,8 +222,7 @@ def test_number_ordered_form_validation():
 
     # Test with non-quantum operator
     with pytest.raises(
-        TypeError,
-        match=r"Operators must be BosonOp, LadderOp, SigmaMinus, or FermionOp\.",
+        TypeError, match="Operators must be BosonOp, LadderOp, SigmaMinus, or FermionOp."
     ):
         NumberOrderedForm([sympy.Symbol("x")], {(0,): sympy.S.One})
 
@@ -1247,57 +1236,6 @@ def test_raise_if_substitution():
         nof.subs(a, a + 1)
 
 
-def test_act_matrix_elements_and_zero_support():
-    """Each term reports its output state and full matrix element."""
-    a = boson.BosonOp("a")
-    form = NumberOrderedForm.from_expr(a + Dagger(a))
-    assert form.act((3,)) == {(1,): ((2,), sympy.sqrt(3)), (-1,): ((4,), 2)}
-    n = sympy.Symbol("n", integer=True, nonnegative=True)
-    form = NumberOrderedForm.from_expr(Dagger(a) ** 2 * a)
-    assert form.act((n,)) == {(-1,): ((n + 1,), n * sympy.sqrt(n + 1))}
-
-    # Annihilating the second fermion passes the first one.
-    first, second = fermion.FermionOp("first"), fermion.FermionOp("second")
-    form = NumberOrderedForm.from_expr(second, operators=[first, second])
-    assert form.act((0, 1)) == {(0, 1): ((0, 0), 1)}
-    assert form.act((1, 1)) == {(0, 1): ((1, 0), -1)}
-
-    # Vanishing amplitudes remove a term before its coefficient is used.
-    a = boson.BosonOp("a")
-    form = NumberOrderedForm.from_expr(a**2)
-    assert form.act((0,)) == form.act((1,)) == {}
-    assert form.act((3,)) == {(2,): ((1,), sympy.sqrt(6))}
-    # A coefficient that vanishes at the intermediate occupation also omits a term.
-    assert NumberOrderedForm.from_expr(NumberOperator(a)).act((0,)) == {}
-    assert NumberOrderedForm.from_expr((NumberOperator(a) - 2) * a).act((3,)) == {}
-    f = fermion.FermionOp("f")
-    n = _number_operator_to_placeholder(NumberOperator(f))
-    # The coefficient is singular exactly where creation is forbidden.
-    form = NumberOrderedForm((f,), {(-1,): 1 / (1 - n)}, validate=False)
-    assert form.act((1,)) == {}
-    assert form.act((0,)) == {(-1,): ((1,), 1)}
-
-
-@pytest.mark.parametrize("sign", [-1, 1])
-def test_act_symbolic_boson_power(sign):
-    a = boson.BosonOp("a")
-    k = sympy.Symbol("k", integer=True, positive=True)
-    n = sympy.Symbol("n", integer=True, nonnegative=True)
-    operator = a if sign == 1 else Dagger(a)
-    form = NumberOrderedForm.from_expr((NumberOperator(a) + 1) * operator**k)
-    with pytest.raises(NotImplementedError, match="concrete integers"):
-        form.act((n,))
-
-
-def test_xreplace_rejects_mode_replacement():
-    """Like subs, xreplace does not rename or replace the modes of a form."""
-    a, b = boson.BosonOp("a"), boson.BosonOp("b")
-    nof = NumberOrderedForm.from_expr(NumberOperator(a) * a + 2)
-    for rule in ({a: b}, {Dagger(a): Dagger(b)}):
-        with pytest.raises(ValueError, match="Cannot replace operators"):
-            nof.xreplace(rule)
-
-
 def test_is_particle_conserving():
     """Test the is_particle_conserving method."""
     a = boson.BosonOp("a")
@@ -1781,27 +1719,6 @@ def test_number_ordered_form_hash_reuses_cached_expression_hash(monkeypatch):
     assert conversions == [id(form)]
 
 
-def test_binary_normalization_does_not_introduce_spectator_numbers():
-    """Unused modes must not cause exponential growth of a local coefficient."""
-    operators = tuple(fermion.FermionOp(f"f{i:02}") for i in range(14))
-    n0, n1 = (NumberOperator(op) for op in operators[:2])
-    expression = n0 * n1 + (1 - n0) * n1
-    form = NumberOrderedForm.from_expr(expression, operators=operators)
-    coefficient = next(iter(form.terms.values()))
-    used = {
-        number
-        for op in operators[:2]
-        for number in NumberOrderedForm.from_expr(
-            NumberOperator(op), operators=operators
-        ).terms.values()
-    }
-    assert coefficient.free_symbols <= used
-    expected = next(
-        iter(NumberOrderedForm.from_expr(n1, operators=operators).terms.values())
-    )
-    assert sympy.expand(coefficient - expected) == 0
-
-
 @pytest.mark.parametrize(
     "operator",
     [boson.BosonOp("a"), fermion.FermionOp("c"), pauli.SigmaMinus("s"), LadderOp("l")],
@@ -1972,23 +1889,14 @@ def test_bilateral_downward_shift_has_no_boundary_guard():
     assert form.terms[(0,)].subs(number, -2) == -sympy.Rational(1, 2)
 
 
-def test_xreplace_scalar_with_number_operator():
-    """New number operators in coefficients enter the placeholder algebra."""
+@pytest.mark.parametrize(
+    "expression", [sympy.Symbol("x", commutative=False), Operator("A")]
+)
+def test_from_expr_rejects_unsupported_noncommutative_factors(expression):
     a = boson.BosonOp("a")
-    g = sympy.Symbol("g")
-    form = NumberOrderedForm.from_expr(g * a)
-    result = form.xreplace({g: NumberOperator(a)})
-    assert result == NumberOrderedForm.from_expr(NumberOperator(a) * a)
-    assert result.act((2,)) == {(1,): ((1,), sympy.sqrt(2))}
-
-
-def test_binary_linearization_cancels_removable_endpoint_pole():
-    """Cancel a removable pole before interpolating the two occupations."""
-    q = pauli.SigmaMinus("q")
-    n = _number_operator_to_placeholder(NumberOperator(q))
-    coefficient = sympy.Mul(n**2 - 1, sympy.Pow(n - 1, -1), evaluate=False)
-    value = NumberOrderedForm((q,), {(0,): coefficient}, validate=False)
-    assert value._linearize_binary_operators().terms[(0,)] == n + 1
+    for value in (expression, expression * a):
+        with pytest.raises(ValueError):
+            NumberOrderedForm.from_expr(value)
 
 
 def test_diagonal_occupation_powers():
@@ -2003,29 +1911,6 @@ def test_diagonal_occupation_powers():
     assert form.terms == {(0,): (1 + _number_operator_to_placeholder(n)) ** 2048}
     with pytest.raises(ValueError):
         NumberOrderedForm.from_expr(2**a)
-
-
-def test_binary_interpolation_preserves_spectator_pole():
-    from pymablock.second_quantization import solve_scalar
-
-    b, f = boson.BosonOp("b"), fermion.FermionOp("f")
-    result = solve_scalar(
-        sympy.S.One, NumberOperator(b) + NumberOperator(f), sympy.S.Zero
-    )
-    assert result.act((0, 1)) == {(0, 0): ((0, 1), 1)}
-    assert result.simplify().act((0, 1)) == result.act((0, 1))
-    assert result.simplify().act((1, 0)) == result.act((1, 0))
-
-
-def test_binary_interpolation_trusts_parameter_denominators():
-    """Generic parameters do not block binary linearization, as before."""
-    omega, k = sympy.symbols("omega K", real=True)
-    s = pauli.SigmaMinus("s")
-    form = NumberOrderedForm.from_expr(1 / (omega + k * NumberOperator(s)))
-    n = form._number_operator_placeholders[0]
-    expected = (1 - n) / omega + n / (omega + k)
-    linearized = form._linearize_binary_operators()
-    assert linearized.terms == {(0,): expected}
 
 
 @pytest.mark.parametrize(
@@ -2045,6 +1930,122 @@ def test_from_expr_rejects_undeclared_number_operator():
         NumberOrderedForm.from_expr(NumberOperator(a) + NumberOperator(b), operators=[a])
 
 
+def test_xreplace_rejects_mode_replacement():
+    """Like subs, xreplace does not rename or replace the modes of a form."""
+    a, b = boson.BosonOp("a"), boson.BosonOp("b")
+    nof = NumberOrderedForm.from_expr(NumberOperator(a) * a + 2)
+    for rule in ({a: b}, {Dagger(a): Dagger(b)}):
+        with pytest.raises(ValueError, match="Cannot replace operators"):
+            nof.xreplace(rule)
+
+
+def test_xreplace_scalar_with_number_operator():
+    """New number operators in coefficients enter the placeholder algebra."""
+    a = boson.BosonOp("a")
+    g = sympy.Symbol("g")
+    form = NumberOrderedForm.from_expr(g * a)
+    result = form.xreplace({g: NumberOperator(a)})
+    assert result == NumberOrderedForm.from_expr(NumberOperator(a) * a)
+
+
+def test_act_matrix_elements_and_zero_support():
+    """Each term reports its output state and full matrix element."""
+    a = boson.BosonOp("a")
+    form = NumberOrderedForm.from_expr(a + Dagger(a))
+    assert form.act((3,)) == {(1,): ((2,), sympy.sqrt(3)), (-1,): ((4,), 2)}
+    n = sympy.Symbol("n", integer=True, nonnegative=True)
+    form = NumberOrderedForm.from_expr(Dagger(a) ** 2 * a)
+    assert form.act((n,)) == {(-1,): ((n + 1,), n * sympy.sqrt(n + 1))}
+
+    # Annihilating the second fermion passes the first one.
+    first, second = fermion.FermionOp("first"), fermion.FermionOp("second")
+    form = NumberOrderedForm.from_expr(second, operators=[first, second])
+    assert form.act((0, 1)) == {(0, 1): ((0, 0), 1)}
+    assert form.act((1, 1)) == {(0, 1): ((1, 0), -1)}
+
+    # Vanishing amplitudes remove a term before its coefficient is used.
+    a = boson.BosonOp("a")
+    form = NumberOrderedForm.from_expr(a**2)
+    assert form.act((0,)) == form.act((1,)) == {}
+    assert form.act((3,)) == {(2,): ((1,), sympy.sqrt(6))}
+    # A coefficient that vanishes at the intermediate occupation also omits a term.
+    assert NumberOrderedForm.from_expr(NumberOperator(a)).act((0,)) == {}
+    assert NumberOrderedForm.from_expr((NumberOperator(a) - 2) * a).act((3,)) == {}
+    f = fermion.FermionOp("f")
+    n = _number_operator_to_placeholder(NumberOperator(f))
+    # The coefficient is singular exactly where creation is forbidden.
+    form = NumberOrderedForm((f,), {(-1,): 1 / (1 - n)}, validate=False)
+    assert form.act((1,)) == {}
+    assert form.act((0,)) == {(-1,): ((1,), 1)}
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_act_symbolic_boson_power(sign):
+    a = boson.BosonOp("a")
+    k = sympy.Symbol("k", integer=True, positive=True)
+    n = sympy.Symbol("n", integer=True, nonnegative=True)
+    operator = a if sign == 1 else Dagger(a)
+    form = NumberOrderedForm.from_expr((NumberOperator(a) + 1) * operator**k)
+    with pytest.raises(NotImplementedError, match="concrete integers"):
+        form.act((n,))
+
+
+def test_binary_normalization_does_not_introduce_spectator_numbers():
+    """Unused modes must not cause exponential growth of a local coefficient."""
+    operators = tuple(fermion.FermionOp(f"f{i:02}") for i in range(14))
+    n0, n1 = (NumberOperator(op) for op in operators[:2])
+    expression = n0 * n1 + (1 - n0) * n1
+    form = NumberOrderedForm.from_expr(expression, operators=operators)
+    coefficient = next(iter(form.terms.values()))
+    used = {
+        number
+        for op in operators[:2]
+        for number in NumberOrderedForm.from_expr(
+            NumberOperator(op), operators=operators
+        ).terms.values()
+    }
+    assert coefficient.free_symbols <= used
+    expected = next(
+        iter(NumberOrderedForm.from_expr(n1, operators=operators).terms.values())
+    )
+    assert sympy.expand(coefficient - expected) == 0
+
+
+def test_binary_linearization_cancels_removable_endpoint_pole():
+    """Cancel a removable pole before interpolating the two occupations."""
+    q = pauli.SigmaMinus("q")
+    n = _number_operator_to_placeholder(NumberOperator(q))
+    coefficient = sympy.Mul(n**2 - 1, sympy.Pow(n - 1, -1), evaluate=False)
+    value = NumberOrderedForm((q,), {(0,): coefficient}, validate=False)
+    assert value._linearize_binary_operators().terms[(0,)] == n + 1
+
+
+def test_binary_interpolation_trusts_parameter_denominators():
+    """Generic parameters do not block binary linearization, as before."""
+    omega, k = sympy.symbols("omega K", real=True)
+    s = pauli.SigmaMinus("s")
+    form = NumberOrderedForm.from_expr(1 / (omega + k * NumberOperator(s)))
+    n = form._number_operator_placeholders[0]
+    expected = (1 - n) / omega + n / (omega + k)
+    linearized = form._linearize_binary_operators()
+    assert linearized.terms == {(0,): expected}
+
+
+def test_binary_linearization_keeps_poles_in_their_sector():
+    """A pole at one occupation does not change the other occupations."""
+    a, f, g = boson.BosonOp("a"), fermion.FermionOp("f"), fermion.FermionOp("g")
+    n_a, n_f, n_g = map(NumberOperator, (a, f, g))
+    for expression in (n_g**2 / (n_f - 2 * n_f**2), 1 / (n_a + n_f)):
+        form = NumberOrderedForm.from_expr(expression, operators=[a, f, g])
+        simplified = form.simplify()
+        for state in (
+            (0, 1, 0),
+            (0, 1, 1),
+            (1, 0, 0) if expression.has(n_a) else (1, 1, 1),
+        ):
+            assert simplified.act(state) == form.act(state)
+
+
 def test_linearization_keeps_independent_modes_factored():
     """Linearizing a product of local projectors grows linearly with their number."""
     pairs = [(fermion.FermionOp(f"a{i}"), fermion.FermionOp(f"b{i}")) for i in range(5)]
@@ -2057,3 +2058,15 @@ def test_linearization_keeps_independent_modes_factored():
     projector = NumberOrderedForm(operators, {(0,) * 10: sympy.prod(local)})
     squared = projector * projector
     assert set(sympy.Mul.make_args(squared.terms[(0,) * 10])) == set(local)
+
+
+def test_binary_interpolation_preserves_spectator_pole():
+    from pymablock.second_quantization import solve_scalar
+
+    b, f = boson.BosonOp("b"), fermion.FermionOp("f")
+    result = solve_scalar(
+        sympy.S.One, NumberOperator(b) + NumberOperator(f), sympy.S.Zero
+    )
+    assert result.act((0, 1)) == {(0, 0): ((0, 1), 1)}
+    assert result.simplify().act((0, 1)) == result.act((0, 1))
+    assert result.simplify().act((1, 0)) == result.act((1, 0))

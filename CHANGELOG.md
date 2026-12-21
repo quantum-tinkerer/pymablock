@@ -18,13 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Raised minimum versions to Python 3.12, NumPy 2.2, SciPy 1.15, and SymPy 1.14 following the September 2026 SPEC 0 support window.
 - Reworked the implicit direct solver to constrain known degenerate kernels using QR-selected pivot equations instead of relying on MUMPS singularity detection, and added a SciPy sparse-LU fallback when `python-mumps` is unavailable.
 - Reduced the number of matrix products in selective Hermitian diagonalization by evaluating the selected auxiliary directly, and in non-Hermitian diagonalization by exploiting the selected structure of the transformed residual.
+- Second-quantized Sylvester equations no longer enumerate fermion and spin occupations, whose number grows exponentially with the number of modes. Resonances at particular occupations, which used to raise `ValueError`, now remain as poles of the result unless they are explicit in the input.
 
 ### Fixed
 
 - Fixed incorrect results and division-by-zero errors in symbolic block diagonalization involving zero-energy blocks.
-- Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
-- Preserved meromorphic occupation coefficients during binary simplification, preventing singular points from corrupting nonresonant sectors.
-- Fixed the zero-solution convention at inactive negative sites of bilateral ladders.
 - Fixed implicit projectors on SciPy 1.18 by initializing the `LinearOperator` base class.
 - Fixed the Andreev supercurrent tutorial's fermionic matrix conversion for SymPy 1.14.
 - Fixed chained and nested custom-algorithm division failing on the zero sentinel by recursively transforming division operands.
@@ -46,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed second-quantized Sylvester equations with zero diagonal blocks, including rectangular right-hand sides.
 - Corrected the KPM auxiliary-vector option to `auxiliary_vectors` throughout documentation and tests, and verified that auxiliary vectors are used.
 - Corrected the number-operator shifts in the documented boson and ladder multiplication rules.
-- Fixed division by zero in fermion and spin Sylvester equations when both the right-hand side and the energy difference vanish. An explicit zero energy difference with a nonzero right-hand side raises `ValueError` in both second-quantized solvers, and unresolved resonances remain symbolic poles.
+- Fixed division by zero in fermion and spin Sylvester equations when both the right-hand side and the energy difference vanish. An energy difference that is identically zero for a nonzero right-hand side raises `ValueError`.
 - Fixed incorrect number-dependent coefficients in products of fermion and spin operators.
 - Fixed extra minus signs in products containing annihilation operators for multiple fermion modes.
 - Fixed incorrect shifts of number-dependent coefficients when multiplying boson and ladder expressions by creation operators.
@@ -54,12 +52,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject distinct symbols with the same name and different assumptions in symbolic input, including when `symbols` is supplied explicitly.
 - Fixed `BlockSeries` accepting negative perturbative orders, which now raise `IndexError` instead of potentially returning an incorrect term.
 - Made randomized tests reproducible with pytest-randomly without using NumPy's legacy global random number generator.
+- Fixed `NumberOrderedForm.from_expr` silently treating unsupported noncommutative objects as commuting scalar coefficients; it now raises a `ValueError`.
+- Fixed `NumberOrderedForm.xreplace` silently corrupting number-dependent coefficients when replacing a mode; like `subs`, it now raises a `ValueError`.
+- Preserved poles in occupation-dependent coefficients during simplification of fermion and spin numbers, so that a singular occupation no longer corrupts the others.
+- Avoided exponential growth of products of number-dependent factors acting on different fermion and spin modes.
+- Fixed the zero-solution convention at inactive negative sites of bilateral ladders.
 
 ### Added
 
-- Added `Embedding` to select the states of an effective model inside a second-quantized Hamiltonian. It takes either a mapping from source operators to target expressions together with one reference state, which gives an effective model in the source operators, or an ordered list of reference states, which gives a finite matrix; `Embedding.row` places a listed state in a row of a matrix Hamiltonian. `Embedding.restrict` returns matrix elements between embedded states. `block_diagonalize`, `operator_to_BlockSeries`, and `fully_diagonalize` accept an embedding as `subspace_eigenvectors` and keep virtual transitions outside the retained space. Importing Pymablock patches SymPy's global `Piecewise` condition commutativity so occupation projectors preserve operator order.
-- Added `NumberOrderedForm.act`, which applies each term to a Fock state with possibly symbolic occupations and returns the output occupations and matrix elements.
 - Added a non-Hermitian similarity-transform algorithm via `block_diagonalize(..., hermitian=False)`, including support for asymmetric selective masks, symbolic inputs, and biorthogonal `subspace_eigenvectors=[(right, left), ...]` in the explicit and implicit direct paths. The implicit KPM solver remains unsupported in the non-Hermitian path.
+- Added `Embedding` to select the states of an effective model inside a second-quantized Hamiltonian. It takes either a mapping from source operators to target expressions together with one reference state, which gives an effective model in the source operators, or an ordered list of reference states, which gives a finite matrix; `Embedding.row` places a listed state in a row of a matrix Hamiltonian. `Embedding.restrict` returns matrix elements between embedded states. `block_diagonalize`, `operator_to_BlockSeries`, and `fully_diagonalize` accept an embedding as `subspace_eigenvectors` and keep virtual transitions outside the retained space.
+- Added `NumberOrderedForm.act`, which applies each term to a Fock state with possibly symbolic occupations and returns the output occupations and matrix elements.
+- Added support for occupation projectors, written as SymPy `Piecewise` expressions with conditions on number operators, in `NumberOrderedForm`. Importing Pymablock patches SymPy's global `Piecewise` commutativity so that these expressions keep their operator order.
 
 ## [2.2.1] - 2026-03-09
 

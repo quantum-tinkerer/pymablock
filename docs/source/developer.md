@@ -51,10 +51,10 @@ of these conversions makes a round trip through printed expressions.
 complement frames, preserving zeroth-order cross blocks. Hamiltonian preparation
 validates diagonal $H_0$. The same indicator zero test recognizes its vanishing
 cross blocks. The embedding solver gets retained energies from $W^\dagger H_0W$.
-Cross blocks solve $(H_0X-XH_0)P=YP$ in target coordinates using `solve_scalar`,
-with $P=W_1W_1^\dagger$. Column energies for a reference list are translated
-by the reference offsets. The divided result is projected again before wrapping
-it as a rectangular map. No source-coordinate division or lattice guard is needed.
+Cross blocks solve $(H_0X-XH_0)P=YP$ in target coordinates, with
+$P=W_1W_1^\dagger$. Generated sources use `solve_scalar`; for explicit states
+every energy difference is a scalar. The divided result is projected again before
+wrapping it as a rectangular map. No source-coordinate division or lattice guard is needed.
 Diagonal blocks use the ordinary second-quantized solver.
 
 `NumberOrderedForm.act` supplies destination occupations and ladder amplitudes
