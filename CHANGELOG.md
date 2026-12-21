@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added a non-Hermitian similarity-transform algorithm via `block_diagonalize(..., hermitian=False)`, including support for asymmetric selective masks, symbolic inputs, and biorthogonal `subspace_eigenvectors=[(right, left), ...]` in the explicit and implicit direct paths. The implicit KPM solver remains unsupported in the non-Hermitian path.
 - Added `NumberOrderedForm.act`, which applies each term to a Fock state with possibly symbolic occupations and returns the output occupations and matrix elements.
+- Added support for occupation projectors, written as SymPy `Piecewise` expressions with conditions on number operators, in `NumberOrderedForm`. Importing Pymablock patches SymPy's global `Piecewise` commutativity so that these expressions keep their operator order.
 
 ## [2.2.1] - 2026-03-09
 

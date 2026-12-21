@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 import sympy
 from packaging.specifiers import SpecifierSet
 from sympy.core.logic import fuzzy_and
+from sympy.functions.elementary.piecewise import ExprCondPair, Piecewise
 from sympy.physics.quantum import Dagger, HermitianOperator, Operator, pauli
 from sympy.physics.quantum.boson import BosonOp
 from sympy.physics.quantum.commutator import Commutator
@@ -18,8 +19,10 @@ from sympy.physics.quantum.fermion import FermionOp
 from sympy.physics.quantum.operatorordering import normal_ordered_form
 
 from pymablock._occupation_coefficients import (
+    _has_piecewise,
     _is_singular,
     _occupation_pole_possible,
+    _simplify_on_fixed_numbers,
 )
 
 __all__ = [
@@ -34,6 +37,58 @@ __all__ = [
 Zero = sympy.S.Zero
 One = sympy.S.One
 Tuple = sympy.Tuple
+
+
+# SymPy infers Piecewise commutativity from branches alone. Include condition
+# operands, respecting scalar wrappers and unknown assumptions. Keep branch-only
+# scalar assumptions from overriding this inference, regardless of query order.
+def _condition_commutativity(condition: sympy.logic.boolalg.Boolean) -> bool | None:
+    """Combine operand commutativity across a Boolean condition.
+
+    Inspect each expression as a whole rather than overriding its assumptions
+    with those of its children. Return None when commutativity is unknown.
+    """
+    traversal = sympy.preorder_traversal(condition)
+    values = []
+    for node in traversal:
+        if isinstance(node, sympy.Expr):
+            values.append(node.is_commutative)
+            traversal.skip()
+    return fuzzy_and(values)
+
+
+def _piecewise_commutative(self: ExprCondPair) -> bool | None:
+    """Include the condition when determining a Piecewise branch's commutativity."""
+    return fuzzy_and((self.expr.is_commutative, _condition_commutativity(self.cond)))
+
+
+_piecewise_original_attribute = getattr(
+    Piecewise, "_pymablock_original_attribute", Piecewise._eval_template_is_attr
+)
+
+
+def _piecewise_attribute(self: Piecewise, name: str) -> bool | None:
+    """Avoid inferring scalar assumptions from branches with operator conditions."""
+    # Scalar branch assumptions must not override condition dependence.
+    if fuzzy_and(_condition_commutativity(c) for _, c in self.args) is not True:
+        return None
+    return _piecewise_original_attribute(self, name)
+
+
+def _install_piecewise_patch() -> None:
+    """Install once, only while upstream ignores operator-valued conditions."""
+    if getattr(Piecewise, "_pymablock_condition_patch", False):
+        return
+    probe = Piecewise((1, sympy.Eq(Operator("_probe"), 0)), (0, True))
+    if probe.is_commutative is False:
+        return
+    ExprCondPair.is_commutative = property(_piecewise_commutative)
+    Piecewise._pymablock_original_attribute = _piecewise_original_attribute
+    Piecewise._eval_template_is_attr = _piecewise_attribute
+    Piecewise._pymablock_condition_patch = True
+
+
+_install_piecewise_patch()
 
 
 def _is_linear_in(expr: sympy.Expr, number: sympy.Symbol) -> bool:
@@ -463,6 +518,19 @@ class NumberOrderedForm(Operator):
             # Validate only after conversion
             cls._validate_terms(terms, operators)
 
+        numbers = tuple(number_operator_placeholders)
+        nonnegative = tuple(
+            n for op, n in zip(operators, numbers) if not isinstance(op, LadderOp)
+        )
+        simplified = (
+            (powers, _simplify_on_fixed_numbers(coeff, numbers, nonnegative))
+            if _has_piecewise(coeff)
+            else (powers, coeff)
+            for powers, coeff in terms
+        )
+        terms = Tuple(
+            *(Tuple(powers, coeff) for powers, coeff in simplified if coeff != 0)
+        )
         result = sympy.Expr.__new__(cls, operators, terms, **hints)
 
         result._n_bosons = sum(isinstance(op, BosonOp) for op in operators)
@@ -673,6 +741,9 @@ class NumberOrderedForm(Operator):
 
             # Use the __pow__ method to handle the exponentiation
             return base_nof**exp
+
+        if isinstance(expr, sympy.Piecewise):
+            raise ValueError("Piecewise requires diagonal number-operator expressions")
 
         # Handle function calls (like exp, sin, etc.)
         if isinstance(expr, sympy.Function):
