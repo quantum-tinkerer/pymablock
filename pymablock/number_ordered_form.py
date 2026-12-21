@@ -888,6 +888,107 @@ class NumberOrderedForm(Operator):
         # Convert tuple of tuples to dictionary
         return {k: v for k, v in self.args[1]}
 
+    def act(
+        self, occupations: Sequence[int | sympy.Expr]
+    ) -> dict[tuple[sympy.Expr, ...], tuple[tuple[sympy.Expr, ...], sympy.Expr]]:
+        """Apply each term to the Fock state with the given occupations.
+
+        Occupations follow the order of ``operators`` and may be symbolic. Positive
+        powers annihilate particles; negative powers create them. Each term applies
+        its annihilation operators, evaluates its coefficient at the intermediate
+        occupations, then applies its creation operators in reverse mode order.
+        Fermion signs follow the order of ``operators``. All ladder factors are
+        checked for zero before the coefficient is evaluated, so forbidden
+        transitions never evaluate coefficient poles.
+        Ladder powers must be concrete integers; symbolic powers raise
+        ``NotImplementedError``.
+
+        Parameters
+        ----------
+        occupations :
+            Occupation of each mode in the input state.
+
+        Returns
+        -------
+        dict
+            ``powers: (output_occupations, matrix_element)``, keyed as in
+            ``terms``. The matrix element includes the evaluated coefficient,
+            ladder amplitudes, and fermion signs. Terms with a literally zero
+            matrix element are omitted; symbolic zeros are not inferred.
+
+        Examples
+        --------
+        >>> a = BosonOp("a")
+        >>> NumberOrderedForm.from_expr(Dagger(a) ** 2 * a).act((3,))
+        {(-1,): ((4,), 6)}
+
+        """
+        is_fermion = [isinstance(op, FermionOp) for op in self.operators]
+        numbers = self._number_operator_placeholders
+
+        def apply_ladder(
+            state: list[sympy.Expr], index: int, annihilate: bool
+        ) -> sympy.Expr:
+            """Apply one ladder operator to ``state`` in place; return its amplitude."""
+            operator, n = self.operators[index], state[index]
+            state[index] += -1 if annihilate else 1
+            if isinstance(operator, BosonOp):
+                return sympy.sqrt(n if annihilate else n + 1)
+            if isinstance(operator, LadderOp):
+                return sympy.S.One
+            factor = n if annihilate else 1 - n
+            if isinstance(operator, FermionOp):
+                factor *= (-1) ** sum(
+                    m for m, odd in zip(state[:index], is_fermion) if odd
+                )
+            return factor
+
+        def apply_power(
+            state: list[sympy.Expr], index: int, power: sympy.Expr
+        ) -> sympy.Expr:
+            """Apply a concrete integer ladder power."""
+            if not power.is_Integer:
+                raise NotImplementedError(
+                    "Ladder powers in act and restrict must be concrete integers"
+                )
+            return sympy.prod(
+                apply_ladder(state, index, annihilate=power > 0)
+                for _ in range(abs(int(power)))
+            )
+
+        def apply_term(
+            powers: tuple[sympy.Expr, ...], coefficient: sympy.Expr
+        ) -> tuple[tuple[sympy.Expr, ...], sympy.Expr] | None:
+            """Return the output occupations and matrix element, or None if zero."""
+            state = list(map(sympy.sympify, occupations))
+            factors = []
+            if any(not power.is_Integer for power in powers):
+                raise NotImplementedError(
+                    "Ladder powers in act and restrict must be concrete integers"
+                )
+            for index, power in enumerate(powers):
+                if power > 0:
+                    factors.append(apply_power(state, index, power))
+            middle_occupations = tuple(state)
+            for index, power in reversed(list(enumerate(powers))):
+                if power < 0:
+                    factors.append(apply_power(state, index, power))
+            # Check the ladder factors first: the coefficient may be singular
+            # where one of them vanishes.
+            if any(factor == 0 for factor in factors):
+                return None
+            coefficient = coefficient.xreplace(
+                dict(zip(numbers, middle_occupations, strict=True))
+            )
+            matrix_element = sympy.Mul(*factors) * coefficient
+            return None if matrix_element == 0 else (tuple(state), matrix_element)
+
+        result = {}
+        for powers, coefficient in self.args[1]:
+            if (action := apply_term(powers, coefficient)) is not None:
+                result[powers] = action
+        return result
+
     def _sympystr(self, printer):
         """Print the expression in a string format.
 
@@ -1739,3 +1840,8 @@ class NumberOrderedForm(Operator):
             ).as_expr()
 
         return self._rebuild(new_terms)
+
+
+def _is_binary(operator: OperatorType) -> bool:
+    """Return whether a mode has binary (spin or fermion) occupations."""
+    return isinstance(operator, (FermionOp, pauli.SigmaMinus))

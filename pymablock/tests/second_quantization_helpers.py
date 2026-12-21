@@ -1,4 +1,6 @@
-"""Finite occupation matrices independent of number-ordered arithmetic."""
+"""NOF matrix inspection and independent finite-occupation reference matrices."""
+
+from itertools import product
 
 import numpy as np
 import sympy
@@ -6,7 +8,12 @@ from scipy import sparse
 from sympy.physics.quantum.boson import BosonOp
 from sympy.physics.quantum.fermion import FermionOp
 
-from pymablock.number_ordered_form import NumberOperator, NumberOrderedForm
+from pymablock.number_ordered_form import (
+    LadderOp,
+    NumberOperator,
+    NumberOrderedForm,
+    _is_binary,
+)
 
 
 def occupation_matrices(operators, occupations):
@@ -45,11 +52,22 @@ def occupation_matrices(operators, occupations):
 
 def operator_matrix(expression, matrices):
     """Evaluate a symbolic expression using ordinary matrix arithmetic."""
+    if isinstance(expression, sympy.MatrixBase):
+        return sparse.bmat(
+            [
+                [
+                    operator_matrix(expression[i, j], matrices)
+                    for j in range(expression.cols)
+                ]
+                for i in range(expression.rows)
+            ],
+            format="csr",
+        )
     if isinstance(expression, NumberOrderedForm):
         expression = expression.as_expr()
     if expression in matrices:
         return matrices[expression]
-    if expression.is_Number:
+    if expression.is_number and expression.is_commutative:
         return complex(expression) * matrices[sympy.S.One]
     if expression.is_Add:
         return sum(operator_matrix(term, matrices) for term in expression.args)
@@ -61,3 +79,39 @@ def operator_matrix(expression, matrices):
     if expression.is_Pow and expression.exp.is_Integer and expression.exp >= 0:
         return operator_matrix(expression.base, matrices) ** int(expression.exp)
     raise ValueError(f"Unsupported matrix reference expression: {expression}")
+
+
+def nof_matrix(form, occupations=None):
+    """Evaluate on an explicitly chosen product occupation basis.
+
+    Pauli spins and fermions use their full bases by default. For infinite
+    modes, supply one occupation sequence per operator, for example
+    ``[range(5), range(2)]`` for an oscillator and a fermion. The resulting
+    matrix is a compression of this expression, with products evaluated
+    before truncation. Rows and columns follow lexicographic occupation order.
+    """
+    if not isinstance(form, NumberOrderedForm):
+        raise TypeError("Expected a square NumberOrderedForm")
+    if occupations is None:
+        if not all(map(_is_binary, form.operators)):
+            raise ValueError("Specify occupations for infinite modes")
+        occupations = tuple(range(2) for _ in form.operators)
+    if len(occupations) != len(form.operators):
+        raise ValueError("Supply one occupation sequence per operator")
+    domains = tuple(tuple(map(sympy.sympify, domain)) for domain in occupations)
+    for op, domain in zip(form.operators, domains, strict=True):
+        if len(set(domain)) != len(domain) or any(
+            not n.is_Integer
+            or (not isinstance(op, LadderOp) and n < 0)
+            or (_is_binary(op) and n >= 2)
+            for n in domain
+        ):
+            raise ValueError(f"Invalid occupation basis for {op}")
+    states = tuple(product(*domains))
+    indices = {state: i for i, state in enumerate(states)}
+    result = sympy.MutableSparseMatrix(len(states), len(states), {})
+    for column, state in enumerate(states):
+        for output, weight in form.act(state).values():
+            if output in indices:
+                result[indices[output], column] += weight
+    return sympy.ImmutableMatrix(result)

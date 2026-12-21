@@ -1943,3 +1943,45 @@ def test_xreplace_scalar_with_number_operator():
     form = NumberOrderedForm.from_expr(g * a)
     result = form.xreplace({g: NumberOperator(a)})
     assert result == NumberOrderedForm.from_expr(NumberOperator(a) * a)
+
+
+def test_act_matrix_elements_and_zero_support():
+    """Each term reports its output state and full matrix element."""
+    a = boson.BosonOp("a")
+    form = NumberOrderedForm.from_expr(a + Dagger(a))
+    assert form.act((3,)) == {(1,): ((2,), sympy.sqrt(3)), (-1,): ((4,), 2)}
+    n = sympy.Symbol("n", integer=True, nonnegative=True)
+    form = NumberOrderedForm.from_expr(Dagger(a) ** 2 * a)
+    assert form.act((n,)) == {(-1,): ((n + 1,), n * sympy.sqrt(n + 1))}
+
+    # Annihilating the second fermion passes the first one.
+    first, second = fermion.FermionOp("first"), fermion.FermionOp("second")
+    form = NumberOrderedForm.from_expr(second, operators=[first, second])
+    assert form.act((0, 1)) == {(0, 1): ((0, 0), 1)}
+    assert form.act((1, 1)) == {(0, 1): ((1, 0), -1)}
+
+    # Vanishing amplitudes remove a term before its coefficient is used.
+    a = boson.BosonOp("a")
+    form = NumberOrderedForm.from_expr(a**2)
+    assert form.act((0,)) == form.act((1,)) == {}
+    assert form.act((3,)) == {(2,): ((1,), sympy.sqrt(6))}
+    # A coefficient that vanishes at the intermediate occupation also omits a term.
+    assert NumberOrderedForm.from_expr(NumberOperator(a)).act((0,)) == {}
+    assert NumberOrderedForm.from_expr((NumberOperator(a) - 2) * a).act((3,)) == {}
+    f = fermion.FermionOp("f")
+    n = _number_operator_to_placeholder(NumberOperator(f))
+    # The coefficient is singular exactly where creation is forbidden.
+    form = NumberOrderedForm((f,), {(-1,): 1 / (1 - n)}, validate=False)
+    assert form.act((1,)) == {}
+    assert form.act((0,)) == {(-1,): ((1,), 1)}
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_act_symbolic_boson_power(sign):
+    a = boson.BosonOp("a")
+    k = sympy.Symbol("k", integer=True, positive=True)
+    n = sympy.Symbol("n", integer=True, nonnegative=True)
+    operator = a if sign == 1 else Dagger(a)
+    form = NumberOrderedForm.from_expr((NumberOperator(a) + 1) * operator**k)
+    with pytest.raises(NotImplementedError, match="concrete integers"):
+        form.act((n,))
