@@ -223,7 +223,9 @@ def _divide_by_energy_gap(
     """
     if coefficient == 0:
         return sympy.S.Zero
-    energy_gap = sympy.cancel(energy_gap)
+    # Divide by the factored gap, but inspect its expanded form.
+    energy_gap = sympy.factor(energy_gap)
+    expanded_gap = sympy.cancel(energy_gap)
     arguments = coefficient, energy_gap
 
     def divide_after_substitution(
@@ -250,7 +252,7 @@ def _divide_by_energy_gap(
             (divide_after_substitution({n: v}), sympy.Eq(n, v)),
             (divide_after_substitution({delta: sympy.S.Zero}), True),
         )
-    if energy_gap == 0:
+    if expanded_gap == 0:
         if _vanishes_by_indicator_algebra(coefficient, variables):
             return sympy.S.Zero
         raise ValueError(
@@ -259,7 +261,7 @@ def _divide_by_energy_gap(
         )
     # Generic scalar parameters are not tuned to occupation resonances. Keep
     # their quotients compact rather than expanding conditional expressions.
-    gap = energy_gap.as_numer_denom()[0]
+    gap = expanded_gap.as_numer_denom()[0]
     for parameter in gap.free_symbols - variables:
         parameter_coefficient = gap.coeff(parameter)
         if (
@@ -274,7 +276,7 @@ def _divide_by_energy_gap(
     # A constant plus occupations with the same sign cannot vanish. Inspect
     # numeric coefficients only, rather than asking the assumptions engine to
     # prove a general expression nonzero.
-    constant, rest = energy_gap.as_coeff_Add()
+    constant, rest = expanded_gap.as_coeff_Add()
     if constant and all(
         factor in set(nonnegative_numbers)
         and (coefficient * constant).is_positive is True

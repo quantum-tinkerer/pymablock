@@ -9,6 +9,7 @@ from pymablock import block_diagonalize, operator_to_BlockSeries
 from pymablock.number_ordered_form import LadderOp, NumberOperator, NumberOrderedForm
 from pymablock.second_quantization import (
     apply_mask_to_operator,
+    solve_scalar,
     solve_sylvester_2nd_quant,
 )
 from pymablock.series import cauchy_dot_product
@@ -937,3 +938,14 @@ def test_scalar_order_preserves_number_ordered_form():
     value = h[0, 0, 1]
     assert isinstance(value, NumberOrderedForm)
     assert value.filter_terms(((0,),), keep=True).as_expr() == 3
+
+
+def test_factored_energy_gap_stays_factored():
+    """Dividing by a product of energy differences does not expand it."""
+    c = FermionOp("c")
+    x = sympy.symbols("x:6")
+    gap = (x[0] - x[1]) * (x[2] - x[3]) * (x[4] - x[5])
+    result = solve_scalar(c, sympy.S.Zero, gap)
+    coefficient = next(iter(result.terms.values()))
+    assert sympy.simplify(coefficient * gap) == -1
+    assert sympy.count_ops(coefficient) <= sympy.count_ops(1 / gap) + 2
