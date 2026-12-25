@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Raised minimum versions to Python 3.12, NumPy 2.2, SciPy 1.15, and SymPy 1.14 following the September 2026 SPEC 0 support window.
 - Reworked the implicit direct solver to constrain known degenerate kernels using QR-selected pivot equations instead of relying on MUMPS singularity detection, and added a SciPy sparse-LU fallback when `python-mumps` is unavailable.
-- Simplified the recurrence of the Hermitian algorithm: it now multiplies by the selected correction to the transformed Hamiltonian instead of an auxiliary series with a remaining part. This reduces the number of matrix products, most strongly for two blocks, where the effective Hamiltonian of the first block no longer depends on the transformation within the second block.
-- Reduced the number of matrix products in non-Hermitian diagonalization by exploiting the selected structure of the transformed residual.
+- Simplified the recurrences of the Hermitian and non-Hermitian algorithms: they now multiply by the selected correction to the transformed Hamiltonian instead of an auxiliary series with a remaining part. This reduces the number of matrix products, most strongly for Hermitian problems with two blocks, where the effective Hamiltonian of the first block no longer depends on the transformation within the second block.
 - Reduced the number of matrix products in selective diagonalization by keeping intermediate terms shared by the selected and remaining parts.
 
 ### Fixed

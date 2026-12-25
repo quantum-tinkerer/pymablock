@@ -142,154 +142,92 @@ This is the Hermitian parameterization, together with the same gauge choice and 
 
 ## Derivation
 
-As in [the main algorithm](algorithms.md), we derive the non-Hermitian recurrence in a form that avoids unnecessary products by $H_0$.
-
-We introduce the shorthand
+As in [the main algorithm](algorithms.md), we use that $\tilde{\mathcal{H}}$ only differs from $\mathcal{H}_S$ by a selected correction $\mathcal{D}$:
 
 :::{math}
-:label: nh:XAB_defs
-\mathcal{X}\equiv[\mathcal{U}',\mathcal{H}_S],
-\qquad
-\mathcal{A}\equiv\mathcal{H}'_R\mathcal{U}',
-\qquad
-\mathcal{B}\equiv\mathcal{X}-\mathcal{H}'_R-\mathcal{A}.
+:label: nh:D_def
+\tilde{\mathcal{H}} = \mathcal{H}_S + \mathcal{D}, \qquad \mathcal{D}_R = 0.
 :::
 
-Starting from $\tilde{\mathcal{H}}=(1+\mathcal{G})(\mathcal{H}_S+\mathcal{H}'_R)(1+\mathcal{U}')$, we substitute $\mathcal{H}_S\mathcal{U}'=\mathcal{U}'\mathcal{H}_S-\mathcal{X}$ and use $\mathcal{U}'+\mathcal{G}=-\mathcal{G}\mathcal{U}'$ to cancel the terms multiplied by $\mathcal{H}_S$:
+In the Hermitian case, taking the Hermitian part of $\mathcal{H}\mathcal{U} = \mathcal{U}\tilde{\mathcal{H}}$ removes the products of $\mathcal{W}$ and $\mathcal{H}_S$.
+Here we combine this relation with its counterpart for the inverse transformation, $\mathcal{U}^{-1}\mathcal{H} = \tilde{\mathcal{H}}\mathcal{U}^{-1}$.
+Substituting Eqs. {eq}`nh:H_split`, {eq}`nh:UG_def`, and {eq}`nh:D_def` gives
 
 :::{math}
-:label: nh:Htilde_B
-\tilde{\mathcal{H}}=\mathcal{H}_S-\mathcal{B}-\mathcal{G}\mathcal{B}.
-:::
-
-This form lets us assemble the effective Hamiltonian from $\mathcal{X}$, $\mathcal{A}$, and $\mathcal{B}$ without extra products by $H_0$.
-
-The elimination condition $\tilde{\mathcal{H}}_R=0$ implies
-
-:::{math}
-:label: nh:BR_rec
-\mathcal{B}_R=-(\mathcal{G}\mathcal{B})_R.
-:::
-
-We split $\mathcal{X}$ into the contributions from $\mathcal{V}$ and $\mathcal{W}$:
-
-:::{math}
-:label: nh:YZ_def
-\mathcal{X}\equiv[\mathcal{U}',\mathcal{H}_S]=\mathcal{Y}+\mathcal{Z},
-\qquad
-\mathcal{Y}\equiv[\mathcal{V},\mathcal{H}_S],
-\qquad
-\mathcal{Z}\equiv[\mathcal{W},\mathcal{H}_S].
-:::
-
-Equation {eq}`nh:W_rec` rewrites the $\mathcal{W}$ commutator in terms of Cauchy products. We also define
-
-:::{math}
-:label: nh:Bplus_def
-\mathcal{B}_+ \equiv \mathcal{B}+\mathcal{G}\mathcal{B}.
-:::
-
-Equations {eq}`nh:Htilde_B` and {eq}`nh:BR_rec` give
-$(\mathcal{B}_+)_R=0$. The implementation encodes this selected structure
-explicitly and skips the products that would cancel in the remaining part.
-
-This yields
-
-:::{math}
-:label: nh:Z_rec
-\mathcal{Z}
-= \frac{1}{2}\left(
-- \mathcal{G}\mathcal{H}'_R
-+ \mathcal{A}
-- \mathcal{G}\mathcal{B}
-- \mathcal{B}_+\mathcal{G}
-\right).
-:::
-
-Since $\mathcal{B}=\mathcal{X}-\mathcal{H}'_R-\mathcal{A}$, the remaining part $\mathcal{Y}=[\mathcal{V},\mathcal{H}_S]$ is
-
-:::{math}
-:label: nh:Y_rec
-\mathcal{Y}=\mathcal{B}+\mathcal{H}'_R+\mathcal{A}-\mathcal{Z}.
-:::
-
-The gauge condition {eq}`nh:Vgauge` implies $[\mathcal{V},H_0]_S=0$, so the selected part only involves $\mathcal{H}'_S$:
-
-:::{math}
-:label: nh:Y_S
-\mathcal{Y}_S=[\mathcal{V},\mathcal{H}'_S]_S.
-:::
-
-Using $\mathcal{B}=\mathcal{Y}+\mathcal{Z}-\mathcal{H}'_R-\mathcal{A}$, we obtain
-
-:::{math}
-:label: nh:BS_rec
-\mathcal{B}_S=\left([\mathcal{V},\mathcal{H}'_S] + \mathcal{Z} - \mathcal{A}\right)_S.
-:::
-
-For the remaining part, we solve the Sylvester equation
-
-:::{math}
-:label: nh:Sylvester_V
-[\mathcal{V},H_0]_R
-= \mathcal{Y}_R-[\mathcal{V},\mathcal{H}'_S]_R
-= \left(\mathcal{B}+\mathcal{H}'_R+\mathcal{A}-\mathcal{Z}-[\mathcal{V},\mathcal{H}'_S]\right)_R.
-:::
-
-Equation {eq}`nh:Sylvester_V` is the only Sylvester solve. Every earlier step is a Cauchy product between series that start at first order, so the algorithm never multiplies by $H_0$ outside that solve.
-
-## Closed recurrence
-
-At order $\mathbf{n}$, the implementation reduces to the following closed recurrence.
-
-:::{math}
-:label: nh:closed_defs
+:label: nh:commutators
 \begin{aligned}
-\mathcal{H} &\equiv \mathcal{H}_S + \mathcal{H}'_R, \qquad
-\mathcal{H}_S \equiv H_0 + \mathcal{H}'_S, \\
-\mathcal{U} &\equiv 1+\mathcal{U}' \equiv 1+\mathcal{W}+\mathcal{V}, \\
-\mathcal{U}^{-1} &\equiv 1+\mathcal{G} \equiv 1+\mathcal{W}-\mathcal{V}, \\
-\mathcal{W} &\equiv -\frac{1}{2}\mathcal{G}\mathcal{U}', \\
-\mathcal{A} &\equiv \mathcal{H}'_R\mathcal{U}', \\
-\mathcal{Z} &\equiv [\mathcal{W},\mathcal{H}_S], \\
-\mathcal{Y} &\equiv \mathcal{B}+\mathcal{H}'_R+\mathcal{A}-\mathcal{Z}, \\
-\mathcal{B} &\equiv \mathcal{U}\mathcal{H}_S - \mathcal{H}\mathcal{U}, \\
-\mathcal{B}_+ &\equiv \mathcal{B}+\mathcal{G}\mathcal{B}, \\
-\tilde{\mathcal{H}}_S &\equiv \mathcal{H}_S - \mathcal{B}_+,
-\qquad
-\tilde{\mathcal{H}}_R \equiv 0.
+[\mathcal{U}', \mathcal{H}_S] + \mathcal{D} &= \mathcal{H}'_R + \mathcal{H}'_R\mathcal{U}' - \mathcal{U}'\mathcal{D}, \\
+[\mathcal{H}_S, \mathcal{G}] + \mathcal{D} &= \mathcal{H}'_R + \mathcal{G}\mathcal{H}'_R - \mathcal{D}\mathcal{G}.
 \end{aligned}
 :::
 
-With this notation, the order-by-order recurrence is
+Because $\mathcal{U}' = \mathcal{W} + \mathcal{V}$ and $\mathcal{G} = \mathcal{W} - \mathcal{V}$, the commutators with $\mathcal{W}$ enter the two relations with opposite signs, while the commutators with $\mathcal{V}$ enter with the same sign.
+The average of the two relations is therefore free of $\mathcal{W}\mathcal{H}_S$ and $\mathcal{H}_S\mathcal{W}$:
+
+:::{math}
+:label: nh:average
+[\mathcal{V}, \mathcal{H}_S] + \mathcal{D} = \mathcal{H}'_R + \mathcal{X},
+\qquad
+\mathcal{X} \equiv \frac{1}{2}\left(
+\mathcal{H}'_R\mathcal{U}' + \mathcal{G}\mathcal{H}'_R - \mathcal{U}'\mathcal{D} - \mathcal{D}\mathcal{G}
+\right).
+:::
+
+If $\mathcal{H}$ is Hermitian, then $\mathcal{G} = \mathcal{U}'^\dagger$, the two relations are Hermitian conjugates of each other, and Eq. {eq}`nh:average` is the Hermitian part of either of them.
+
+::::{admonition} Why is the average sufficient?
+:class: dropdown info
+We need to confirm that a solution of Eq. {eq}`nh:average` satisfies both relations in Eq. {eq}`nh:commutators`.
+For that we consider their residuals
+
+:::{math}
+:label: nh:residuals
+\mathcal{R}_1 = \mathcal{H}\mathcal{U} - \mathcal{U}(\mathcal{H}_S + \mathcal{D}),
+\qquad
+\mathcal{R}_2 = \mathcal{U}^{-1}\mathcal{H} - (\mathcal{H}_S + \mathcal{D})\,\mathcal{U}^{-1}.
+:::
+
+Equation {eq}`nh:average` ensures that $\mathcal{R}_1 = -\mathcal{R}_2$.
+On the other hand, $\mathcal{U}^{-1}\mathcal{R}_1 = \mathcal{U}^{-1}\mathcal{H}\mathcal{U} - \mathcal{H}_S - \mathcal{D} = \mathcal{R}_2\,\mathcal{U}$.
+Because $U_0 = 1$, the nonzero terms of the lowest total order in this relation satisfy $R_{1,\mathbf{n}} = R_{2,\mathbf{n}}$, and therefore both residuals vanish.
+::::
+
+The gauge condition {eq}`nh:Vgauge` implies $[\mathcal{V}, H_0]_S = 0$, so the selected part of Eq. {eq}`nh:average` determines the correction to the Hamiltonian:
+
+:::{math}
+:label: nh:D_rec
+\mathcal{D} = \left(\mathcal{X} - [\mathcal{V}, \mathcal{H}'_S]\right)_S.
+:::
+
+The remaining part is a Sylvester equation for $\mathcal{V}$:
+
+:::{math}
+:label: nh:Sylvester_V
+[\mathcal{V}, H_0] = \left(\mathcal{H}'_R + \mathcal{X} - [\mathcal{V}, \mathcal{H}'_S]\right)_R.
+:::
+
+## Closed recurrence
+
+At order $\mathbf{n}$, the implementation evaluates the following recurrence:
 
 :::{math}
 :label: nh:closed_recs
 \begin{aligned}
-\mathcal{U}'_0 &= 0,\qquad \mathcal{G}_0 = 0,\qquad \mathcal{V}_0 = 0,\qquad
-\mathcal{B}_0 = 0, \\
 \mathcal{W} &= -\frac{1}{2}\mathcal{G}\mathcal{U}', \\
-\mathcal{U}' &= \mathcal{W}+\mathcal{V}, \\
-\mathcal{G} &= \mathcal{W}-\mathcal{V}, \\
-\mathcal{A} &= \mathcal{H}'_R\mathcal{U}', \\
-\mathcal{B}_R &= -(\mathcal{G}\mathcal{B})_R, \\
-\mathcal{B}_+ &= (\mathcal{B}+\mathcal{G}\mathcal{B})_S,
-\qquad (\mathcal{B}_+)_R=0, \\
-\mathcal{Z} &=
-\frac{1}{2}
-\left(
-+ \mathcal{A}
-- \mathcal{G}\mathcal{H}'_R
-- \mathcal{G}\mathcal{B}
-- \mathcal{B}_+\mathcal{G}
+\mathcal{X} &= \frac{1}{2}\left(
+\mathcal{H}'_R\mathcal{U}' + \mathcal{G}\mathcal{H}'_R - \mathcal{U}'\mathcal{D} - \mathcal{D}\mathcal{G}
 \right), \\
-\mathcal{Y} &= \mathcal{B}+\mathcal{H}'_R+\mathcal{A}-\mathcal{Z}, \\
-\mathcal{B}_S &= \left([\mathcal{V},\mathcal{H}'_S] + \mathcal{Z} - \mathcal{A}\right)_S, \\
-[\mathcal{V},H_0]_R &= \left(\mathcal{Y} - [\mathcal{V},\mathcal{H}'_S]\right)_R.
+[\mathcal{V}, H_0] &= \left(\mathcal{H}'_R + \mathcal{X} - [\mathcal{V}, \mathcal{H}'_S]\right)_R, \\
+\mathcal{D} &= \left(\mathcal{X} - [\mathcal{V}, \mathcal{H}'_S]\right)_S, \\
+\mathcal{U}' &= \mathcal{W} + \mathcal{V}, \qquad
+\mathcal{G} = \mathcal{W} - \mathcal{V}, \\
+\tilde{\mathcal{H}} &= \mathcal{H}_S + \mathcal{D}.
 \end{aligned}
 :::
 
-The last line is the only Sylvester solve. All earlier lines are Cauchy products between series that start at first order, so order $\mathbf{n}$ depends only on lower orders. Eq. {eq}`nh:closed_defs` then gives $\tilde{\mathcal{H}}_{\mathbf{n},S}$.
+The third line is the only Sylvester solve and the only place where $H_0$ enters.
+All products are Cauchy products between series that start at first order, so their order $\mathbf{n}$ depends only on lower orders.
+Compared to the Hermitian algorithm, $\mathcal{G}$ and $\mathcal{U}'$ are not related by conjugation, and therefore the implementation computes $\mathcal{G}\mathcal{H}'_R$, $\mathcal{D}\mathcal{G}$, and $\mathcal{H}'_S\mathcal{V}$ as separate products.
 
 ## Implicit mode
 

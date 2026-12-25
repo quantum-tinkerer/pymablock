@@ -113,10 +113,17 @@ def nonhermitian():
         if offdiagonal:
             "H"
 
+    # The offdiagonal part of [V, H_diag]. Like in the hermitian algorithm, this is a
+    # separate series so that the diagonal part never reaches solve_sylvester.
+    with "Y":
+        start = 0
+        if offdiagonal:
+            "H'_offdiag" + "X"
+
     with "V":
         start = 0
         if offdiagonal:
-            -solve_sylvester(("Y" - "V @ H'_diag" + "H'_diag @ V"))
+            -solve_sylvester("Y" - "V @ H'_diag" + "H'_diag @ V")
 
     with "W":
         start = 0
@@ -138,56 +145,40 @@ def nonhermitian():
         start = 1
         "U_inv'"
 
-    with "A":
+    with "X":
         start = 0
-        "H'_offdiag @ U'"
+        ("H'_offdiag @ U'" + "U_inv' @ H'_offdiag" - "U' @ D" - "D @ U_inv'") / 2
 
-    with "Z":
-        start = 0
-        ("A" - "U_inv' @ H'_offdiag" - "U_inv' @ B" - "B_plus @ U_inv'") / 2
-
-    with "B":
-        start = 0
-        if offdiagonal:
-            -"U_inv' @ B"
-        if diagonal:
-            "V @ H'_diag" - "H'_diag @ V" + "Z" - "A"
-
-    with "Y":
-        start = 0
-        "B" + "H'_offdiag" + "A" - "Z"
-
-    with "B_plus":
+    # The correction to the diagonal part of the Hamiltonian, H_tilde - H_diag.
+    with "D":
         start = 0
         if diagonal:
-            "B" + "U_inv' @ B"
-        if offdiagonal:
-            zero
+            "X" - "V @ H'_diag" + "H'_diag @ V"
 
     with "H_tilde":
         start = "H_0"
         if diagonal:
-            "H'_diag" - "B_plus"
+            "H'_diag" + "D"
 
     with "U_inv' @ U'":
-        pass
-
-    with "H'_diag @ V":
-        pass
-
-    with "V @ H'_diag":
         pass
 
     with "H'_offdiag @ U'":
         pass
 
-    with "U_inv' @ B":
-        pass
-
-    with "B_plus @ U_inv'":
-        pass
-
     with "U_inv' @ H'_offdiag":
+        pass
+
+    with "U' @ D":
+        pass
+
+    with "D @ U_inv'":
+        pass
+
+    with "V @ H'_diag":
+        pass
+
+    with "H'_diag @ V":
         pass
 
     return "H_tilde", "U", "U†"
