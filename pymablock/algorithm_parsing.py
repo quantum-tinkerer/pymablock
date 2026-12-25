@@ -496,6 +496,21 @@ def _find_delete_candidates(
     return result
 
 
+def _find_shared_diagonal_terms(series: list[_Series]) -> set[str]:
+    """Find terms whose diagonal blocks are used by more than one expression.
+
+    In selective diagonalization, offdiagonal expressions are also evaluated on
+    diagonal blocks. There they may share a term with a diagonal expression, even if
+    `_find_delete_candidates` finds that each block of the term is only used once.
+    """
+    users = defaultdict(set)
+    for origin in series:
+        for term, _, eval_type in origin.uses:
+            if eval_type != _EvalType.lower:
+                users[term].add((origin.name, eval_type))
+    return {term for term, expressions in users.items() if len(expressions) > 1}
+
+
 def _read_product(definition: ast.With) -> _Product:
     """Read product properties."""
     product = _Product()
@@ -587,7 +602,9 @@ def _parse_start(value: str | int) -> str:
 
 
 @cache
-def _parse_algorithm(func: Callable) -> tuple[list[_Series], list[_Product], list[str]]:
+def _parse_algorithm(
+    func: Callable,
+) -> tuple[list[_Series], list[_Product], list[str], set[str]]:
     """Turn a function into an algorithm.
 
     Each algorithm is represented by a function definition.
@@ -602,17 +619,19 @@ def _parse_algorithm(func: Callable) -> tuple[list[_Series], list[_Product], lis
     Returns:
     -------
     algorithm :
-        A tuple containing the series, products, and outputs of the algorithm.
+        A tuple containing the series, products, and outputs of the algorithm, as well
+        as the names of terms to keep on diagonal blocks in selective diagonalization.
 
     """
     source = ast.parse(inspect.getsource(func))
     series, products, outputs = _preprocess_algorithm(source.body[0])
     to_delete = _find_delete_candidates(series, products, outputs)
+    shared_diagonal_terms = _find_shared_diagonal_terms(series)
 
     for term in series:
         term.definition = _EvalTransformer(to_delete[term.name]).visit(term.definition)
 
-    return series, products, outputs
+    return series, products, outputs, shared_diagonal_terms
 
 
 def _zero_sum(*terms: Any) -> Any:
@@ -828,7 +847,15 @@ def series_computation(
         name: linear_operator_wrapped(series) for name, series in series.items()
     }
 
+    terms, products, _, shared_diagonal_terms = _parse_algorithm(algorithm)
+
     def del_(series_name, index: int) -> None:
+        if (
+            eval_scope["offdiag"] is not None
+            and index[0] == index[1]
+            and series_name in shared_diagonal_terms
+        ):
+            return
         series[series_name].pop(index, None)
         linear_operator_series[series_name].pop(index, None)
 
@@ -848,8 +875,6 @@ def series_computation(
         # User-provided, may override the above
         **(scope or {}),
     }
-
-    terms, products, outputs = _parse_algorithm(algorithm)
 
     for term in terms:
         # This defines `series_eval` as the eval function for this term.

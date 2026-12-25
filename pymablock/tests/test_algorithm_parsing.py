@@ -43,6 +43,48 @@ def test_nested_algorithm_callbacks_receive_one_index(evaluated):
         assert calls.count(("outer", index)) == 1
 
 
+def test_selective_diagonal_and_offdiagonal_share_terms():
+    """Masked offdiagonal expressions must not delete terms the diagonal ones use."""
+    h = BlockSeries(
+        eval=lambda i, j, k: np.full((2, 2), 1.0 + i + 2 * j + 3 * k),
+        shape=(2, 2),
+        n_infinite=1,
+    )
+    calls = []
+
+    def record(value, index):
+        calls.append(index)
+        return value
+
+    mask = np.eye(2)
+    series, _ = series_computation(
+        {"H": h},
+        _shared_term_algorithm,
+        scope={
+            "record": record,
+            "diag": lambda x, index: x[index] * mask,
+            "offdiag": lambda x, index: x[index] * (1 - mask),
+        },
+    )
+    for i, j in np.ndindex(2, 2):
+        index = (i, j, 1)
+        np.testing.assert_allclose(series["out"][index], h[index])
+        assert calls.count(index) == 1
+
+
+def _shared_term_algorithm():
+    with "shared":
+        start = 0
+        record("H" + zero)  # noqa: F821
+    with "out":
+        start = 0  # noqa: F841
+        if diagonal:  # noqa: F821
+            "shared"
+        if offdiagonal:  # noqa: F821
+            "shared"
+    return "out"
+
+
 def _nested_whole_series_algorithm():
     with "out":
         start = 0  # noqa: F841
