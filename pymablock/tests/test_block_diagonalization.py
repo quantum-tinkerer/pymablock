@@ -1646,6 +1646,35 @@ def test_number_products_three_block(data_regression):
     data_regression.check(mul_counts)
 
 
+# TODO: remove xfail once the algorithm does not prefer the first block
+@pytest.mark.xfail(raises=AssertionError, strict=True)
+def test_number_products_independent_of_requested_block():
+    """Check that both blocks of a 2x2 block-diagonalization are equally cheap.
+
+    The problem is symmetric under exchanging the blocks. However, the algorithm always
+    finds V from the lower offdiagonal block of X, and therefore from the AA blocks of W
+    and D. As a consequence, computing only H_BB requires more products than only H_AA.
+    """
+    op = AlgebraElement("A")
+
+    def solve_sylvester(Y, index):  # noqa: ARG001
+        return zero if Y is zero else op
+
+    def eval(*index):
+        if index[2] > 1 or (index[0] != index[1] and index[2] == 0):
+            return zero
+        return op
+
+    products = []
+    for block in range(2):
+        AlgebraElement.log = []
+        H = BlockSeries(eval=eval, shape=(2, 2), n_infinite=1)
+        block_diagonalize(H, solve_sylvester=solve_sylvester)[0][block, block, 6]
+        products.append(Counter(call[1] for call in AlgebraElement.log)["__mul__"])
+
+    assert products[0] == products[1]
+
+
 # TODO: remove xfail after fixing #163
 @pytest.mark.xfail(raises=AssertionError)
 def test_equivalence_2x2_to_3x3_with_decoupled_block():
@@ -1728,10 +1757,9 @@ def test_delete_intermediate_terms():
     # Manual result of terms to delete
     to_delete = {
         "U'† @ U'": [(0, 0), (1, 1)],
-        "X": [(0, 1)],
-        "H'_diag @ U'": [(0, 1), (1, 0)],
-        "H'_offdiag @ U'": [(0, 1)],
-        "U'† @ B": [(0, 1), (1, 0)],
+        "V @ H'_diag": [(0, 1), (1, 0)],
+        "H'_offdiag @ U'": [(0, 0), (1, 0), (1, 1)],
+        "U' @ D": [(0, 0), (1, 0), (1, 1)],
     }
 
     for term, indices in to_delete.items():

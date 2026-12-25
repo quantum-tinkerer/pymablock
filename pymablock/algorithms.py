@@ -26,11 +26,26 @@ def main():
         if offdiagonal:
             "H"
 
+    # The offdiagonal part of [V, H_diag].
+    #
+    # This is a separate series because its evaluation removes the diagonal part in
+    # selective diagonalization, so that it never reaches solve_sylvester.
+    #
+    # With two blocks the offdiagonal part of X is hermitian, and it is sufficient to
+    # query one of its blocks. Because the antihermitian V only computes its upper
+    # blocks, using the adjoint queries the lower block of X. This is optimal for H_AA,
+    # which then does not depend on the BB blocks of W and D. We choose it over H_BB
+    # because we follow the convention that H_AA is more important.
+    with "Y":
+        start = 0
+        if offdiagonal:
+            "H'_offdiag" + ("X".adj if two_block_optimized else ("X" + "X".adj) / 2)
+
     with "V":
         start = 0
         antihermitian
         if offdiagonal:
-            -solve_sylvester("Yadj".adj - "V @ H'_diag" - "V @ H'_diag".adj)
+            -solve_sylvester("Y" - "V @ H'_diag" - "V @ H'_diag".adj)
 
     with "W":
         start = 0
@@ -39,20 +54,6 @@ def main():
             "U'† @ U'" / -2
         if offdiagonal:
             zero if two_block_optimized else "U'† @ U'" / -2
-
-    # We can choose to query either lower or upper block of Y since it is
-    # Hermitian. The choice for lower block is optimal for querying H_AA and
-    # upper for H_BB. We choose the lower because we follow the convention that
-    # H_AA is more important. We enforce this by using the implementation
-    # detail that hermitian matrices only compute their own upper blocks and
-    # use conjugate to get the lower.
-    with "Yadj":
-        start = 0
-        hermitian
-        if offdiagonal:
-            "X".adj if two_block_optimized else ("X".adj + "X") / 2
-        if diagonal:
-            zero if commuting_blocks[index[0]] else "V @ H'_diag" + "V @ H'_diag".adj
 
     with "U'":
         start = 0
@@ -71,38 +72,28 @@ def main():
 
     with "X":
         start = 0
-        "B" + "H'_offdiag" + "H'_offdiag @ U'"
+        "H'_offdiag @ U'" - "U' @ D"
 
-    with "B":
+    # The correction to the diagonal part of the Hamiltonian, H_tilde - H_diag.
+    with "D":
         start = 0
         if diagonal:
-            ("U'† @ B" - "U'† @ B".adj + "H'_offdiag @ U'" + "H'_offdiag @ U'".adj) / -2
+            ("X" + "X".adj) / 2
         if diagonal:
-            zero if commuting_blocks[index[0]] else "V @ H'_diag" + "V @ H'_diag".adj
-
-        if offdiagonal:
-            -"U'† @ B"
+            zero if commuting_blocks[index[0]] else -"V @ H'_diag" - "V @ H'_diag".adj
 
     with "H_tilde":
         start = "H_0"
         if diagonal:
-            (
-                "H'_diag"
-                + ("H'_offdiag @ U'" + "H'_offdiag @ U'".adj) / 2
-                + ("U'† @ B" + "U'† @ B".adj) / -2
-                - "Yadj"
-            )
+            "H'_diag" + "D"
 
     with "U'† @ U'":
         hermitian
 
-    with "H'_diag @ U'":
-        pass
-
     with "H'_offdiag @ U'":
         pass
 
-    with "U'† @ B":
+    with "U' @ D":
         pass
 
     with "V @ H'_diag":

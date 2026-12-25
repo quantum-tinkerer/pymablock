@@ -204,200 +204,137 @@ Therefore, just like in our algorithm, the diagonal blocks of $\exp S$ are Hermi
 Schrieffer-Wolff transformation produces a unique answer and satisfies the same diagonalization requirements as our algorithm, which means that the two are equivalent.
 :::
 
-To find $\mathcal{V}$, we need to first look at the transformed Hamiltonian:
+To find $\mathcal{V}$, we use that $\tilde{\mathcal{H}}$ has no remaining part, so that it only differs from $\mathcal{H}_{S}$ by a selected correction $\mathcal{D}$:
+
+:::{math}
+:label: D
+\tilde{\mathcal{H}} = \mathcal{H}_{S} + \mathcal{D}, \quad \mathcal{D}_{R} = 0, \quad \mathcal{D}^\dagger = \mathcal{D}.
+:::
+
+Instead of expanding $\tilde{\mathcal{H}} = \mathcal{U}^\dagger \mathcal{H} \mathcal{U}$, which contains products of three series, we multiply it by $\mathcal{U}$ from the left and expand $\mathcal{H}\mathcal{U} = \mathcal{U}\tilde{\mathcal{H}}$.
+Substituting $\mathcal{U} = 1 + \mathcal{U}'$ and $\mathcal{H} = \mathcal{H}_{S} + \mathcal{H}'_{R}$ gives
+
+:::{math}
+:label: commutator
+[\mathcal{U}', \mathcal{H}_{S}] + \mathcal{D} = \mathcal{H}'_{R} + \mathcal{X}, \quad
+\mathcal{X} \equiv \mathcal{H}'_{R}\mathcal{U}' - \mathcal{U}'\mathcal{D}.
+:::
+
+The Cauchy products in $\mathcal{X}$ are between series without $0$-th order terms, and therefore $\mathcal{X}_\mathbf{n}$ only depends on the lower orders of $\mathcal{U}'$ and $\mathcal{D}$.
+Moreover, $\mathcal{D}$ only has a selected part, which makes the product $\mathcal{U}'\mathcal{D}$ cheaper than a product of two full matrices.
+
+The left hand side of Eq. {eq}`commutator` still multiplies $\mathcal{H}_{S}$ by both $\mathcal{W}$ and $\mathcal{V}$.
+We eliminate the products with $\mathcal{W}$ by observing that a commutator of two Hermitian operators is anti-Hermitian, while a commutator of an anti-Hermitian and a Hermitian operator is Hermitian:
 
 $$
-\tilde{\mathcal{H}} = \mathcal{U}^\dagger \mathcal{H} \mathcal{U} = \mathcal{H}_{S} +
-\mathcal{U}'^\dagger \mathcal{H}_{S} + \mathcal{H}_{S} \mathcal{U}' + \mathcal{U}'^\dagger \mathcal{H}_{S}
-\mathcal{U}' + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U},
+[\mathcal{W}, \mathcal{H}_{S}]^\dagger = -[\mathcal{W}, \mathcal{H}_{S}], \quad
+[\mathcal{V}, \mathcal{H}_{S}]^\dagger = [\mathcal{V}, \mathcal{H}_{S}].
 $$
-where we used $\mathcal{U}=1+\mathcal{U}'$ and $\mathcal{H} = \mathcal{H}_{S} + \mathcal{H}'_{R}$, since $(H_0)_{R}=0$ by definition.
 
-Because we want to avoid unnecessary products by $\mathcal{H}_{S}$, we need to get rid of the terms that contain it by replacing them with an alternative expression.
-Our strategy is to define an auxiliary operator $\mathcal{X}$ that we can compute without ever multiplying by $\mathcal{H}_{S}$.
-Like $\mathcal{U}'$, $\mathcal{X}$ needs to be defined via a recurrence relation, which we will find later.
-Because the expression above has $\mathcal{H}_{S}$ multiplied by $\mathcal{U}'$ from the left and from the right, we get rid of these terms by making sure that $\mathcal{H}_{S}$ multiplies terms from one side only.
-To achieve this, we choose $\mathcal{X}=\mathcal{Y}+\mathcal{Z}$ to be the commutator between $\mathcal{U}'$ and $\mathcal{H}_{S}$:
+The Hermitian part of Eq. {eq}`commutator` is therefore free of $\mathcal{W}\mathcal{H}_{S}$:
 
 :::{math}
-:label: XYZ
-\mathcal{X} \equiv [\mathcal{U}', \mathcal{H}_{S}] = \mathcal{Y} + \mathcal{Z}, \quad
-\mathcal{Y} \equiv [\mathcal{V}, \mathcal{H}_{S}] = \mathcal{Y}^\dagger,\quad
-\mathcal{Z} \equiv [\mathcal{W}, \mathcal{H}_{S}] = -\mathcal{Z}^\dagger.
+:label: hermitian_part
+[\mathcal{V}, \mathcal{H}_{S}] + \mathcal{D} = \mathcal{H}'_{R} + \frac{1}{2}(\mathcal{X} + \mathcal{X}^\dagger).
 :::
 
-In the common case, when  $\mathcal{A}_{S}$ is a block-diagonal part of a matrix, $\mathcal{Y}$ is block off-diagonal. Additionally, in the case of $2\times 2$ block diagonalization, $\mathcal{Z}$ is block-diagonal.
-We use $\mathcal{H}_{S} \mathcal{U}' = \mathcal{U}' \mathcal{H}_{S} -\mathcal{X}$ to move $\mathcal{H}_{S}$ through
-to the right and find
-
-:::{math}
-:label: H_tilde
-\toggle{
-  \tilde{\mathcal{H}} = \texttip{\color{red}{\ldots}}{click to expand} = \mathcal{H}_{S} - \mathcal{X} - \mathcal{U}'^\dagger \mathcal{X} + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U},
-}{
-  \begin{align*}
-  \tilde{\mathcal{H}}
-  &= \mathcal{H}_{S} + \mathcal{U}'^\dagger \mathcal{H}_{S} + (\mathcal{H}_{S} \mathcal{U}') + \mathcal{U}'^\dagger \mathcal{H}_{S}
-  \mathcal{U}' + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U}
-  \\
-  &= \mathcal{H}_{S} + \mathcal{U}'^\dagger \mathcal{H}_{S} + \mathcal{U}'\mathcal{H}_{S} - \mathcal{X} + \mathcal{U}'^\dagger (\mathcal{U}' \mathcal{H}_{S} - \mathcal{X}) + \mathcal{U}^\dagger\mathcal{H}_{R}\mathcal{U}\\
-  &= \mathcal{H}_{S} + (\mathcal{U}'^\dagger + \mathcal{U}' + \mathcal{U}'^\dagger \mathcal{U}')\mathcal{H}_{S} - \mathcal{X} - \mathcal{U}'^\dagger \mathcal{X} + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U}\\
-  &= \mathcal{H}_{S} - \mathcal{X} - \mathcal{U}'^\dagger \mathcal{X} + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U},
-  \end{align*}
-}
-\endtoggle
-:::
-
-where the terms multiplied by $\mathcal{H}_{S}$ cancel by unitarity.
-
-The transformed Hamiltonian does not contain products by $\mathcal{H}_{S}$ anymore, but it does depend on $\mathcal{X}$, an
-auxiliary operator whose recurrent definition we do not know yet.
-To find it, we first focus on its anti-Hermitian part, $\mathcal{Z}$.
-Since recurrence relations are expressions whose right hand side contains Cauchy products between series, we need to find a way to make a product appear.
-This is where the unitarity condition $\mathcal{U}'^\dagger + \mathcal{U}' = -\mathcal{U}'^\dagger \mathcal{U}'$ comes in handy and gives:
-
-:::{math}
-:label: Z
-\toggle{
-  \mathcal{Z} = \texttip{\color{red}{\ldots}}{click to expand} = \frac{1}{2}(-\mathcal{U}'^\dagger\mathcal{X} + \mathcal{X}^\dagger\mathcal{U}').
-}{
-  \begin{align}
-  \mathcal{Z}
-  &= \frac{1}{2} (\mathcal{X} - \mathcal{X}^{\dagger}) \\
-  &= \frac{1}{2}\Big[ (\mathcal{U}' + \mathcal{U}'^{\dagger}) \mathcal{H}_{S} - \mathcal{H}_{S} (\mathcal{U}' + \mathcal{U}'^{\dagger}) \Big] \\
-  &= \frac{1}{2} \Big[ - \mathcal{U}'^{\dagger} (\mathcal{U}'\mathcal{H}_{S} - \mathcal{H}_{S} \mathcal{U}') + (\mathcal{U}'\mathcal{H}_{S} - \mathcal{H}_{S} \mathcal{U}')^{\dagger} \mathcal{U}' \Big] \\
-  &= \frac{1}{2} (-\mathcal{U}'^{\dagger} \mathcal{X} + \mathcal{X}^{\dagger} \mathcal{U}').
-  \end{align}
-}
-\endtoggle
-:::
-
-Similar to computing $W_\mathbf{n}$, computing $Z_\mathbf{n}$ requires lower orders of $\mathcal{X}$ and $\mathcal{U}'$, all blocks included.
 *This is our second secret ingredient✨*
 
-Then, we compute $\mathcal{Y}$ (the Hermitian part of $\mathcal{X}$) by requiring that $\tilde{\mathcal{H}}_{R} = 0$ and find
+:::{admonition} Why is the Hermitian part sufficient?
+:class: dropdown info
 
-:::{math}
-:label: Y
-\mathcal{Y}_{R} = (\mathcal{U}^\dagger \mathcal{H}'_{R} \mathcal{U} -
-\mathcal{U}'^\dagger \mathcal{X} - \mathcal{Z})_{R}.
+We need to confirm that a solution of Eq. {eq}`hermitian_part` also satisfies the anti-Hermitian part of Eq. {eq}`commutator`.
+For that we consider the residual
+
+$$
+\mathcal{R} = \mathcal{H}\mathcal{U} - \mathcal{U}(\mathcal{H}_{S} + \mathcal{D}),
+$$
+
+which is the difference between the right and the left hand sides of Eq. {eq}`commutator`.
+Equation {eq}`hermitian_part` ensures that $\mathcal{R}^\dagger = -\mathcal{R}$.
+On the other hand, because $\mathcal{U}$ is unitary by Eq. {eq}`W`, $\mathcal{U}^\dagger \mathcal{R} = \mathcal{U}^\dagger \mathcal{H}\mathcal{U} - \mathcal{H}_{S} - \mathcal{D}$ is Hermitian, so that
+
+$$
+\mathcal{U}^\dagger \mathcal{R} = \mathcal{R}^\dagger \mathcal{U} = -\mathcal{R}\,\mathcal{U}.
+$$
+
+If $R_\mathbf{n}$ is a nonzero term of $\mathcal{R}$ of the lowest total order, then the $\mathbf{n}$-th order of this relation is $R_\mathbf{n} = -R_\mathbf{n}$, because $U_0 = 1$.
+Therefore, all terms of $\mathcal{R}$ vanish.
 :::
 
-Once again, despite $\mathcal{X}$ enters the right hand side, because all the terms lack 0-th order, this defines a recursive relation for $\mathcal{Y}_{R}$.
-To find $\mathcal{Y}_{S}$ we use the definition of $\mathcal{Y}$ in {eq}`XYZ`, which fixes $\mathcal{V}$ as a solution of:
+Equation {eq}`hermitian_part` determines both $\mathcal{D}$ and $\mathcal{V}$.
+To separate them, we use that $\mathcal{V}$ only has a remaining part, and therefore so does $[\mathcal{V}, H_0]$.
+The selected part of Eq. {eq}`hermitian_part` is then an explicit expression for $\mathcal{D}$:
+
+:::{math}
+:label: D_S
+\mathcal{D} = \Big[\frac{1}{2}(\mathcal{X} + \mathcal{X}^\dagger) - [\mathcal{V}, \mathcal{H}'_{S}]\Big]_{S}.
+:::
+
+The term $[\mathcal{V}, \mathcal{H}'_{S}]_{S}$ vanishes if $\mathcal{A}_{S}$ corresponds to a block-diagonal matrix.
+The remaining part of Eq. {eq}`hermitian_part` is an equation for $\mathcal{V}$:
 
 :::{math}
 :label: sylvester
-[\mathcal{V}, H_0] = \mathcal{Y} - [\mathcal{V}, \mathcal{H}'_{S}],
+[\mathcal{V}, H_0] = \Big[\mathcal{H}'_{R} + \frac{1}{2}(\mathcal{X} + \mathcal{X}^\dagger) - [\mathcal{V}, \mathcal{H}'_{S}]\Big]_{R}.
 :::
 
-which is a [continuous-time Lyapunov equation](https://en.wikipedia.org/wiki/Lyapunov_equation) for $\mathcal{V}$.
-In order for this equation to be satisfiable, the selected part of the right hand side must vanish, since the left hand side only has the remaining part.
-Therefore we find the selected part of $\mathcal{Y}$ as:
-
-:::{math}
-:label: Y_S
-\mathcal{Y}_{S} = [\mathcal{V}, \mathcal{H}'_{S}]_{S},
-:::
-
-and it vanishes if $\mathcal{A}_{S}$ corresponds to a block-diagonal matrix.
 *This is our last secret ingredient✨*
 
-The final part is straightforward. Finding $\mathcal{V}$ from $\mathcal{Y}$ amounts to solving a [Sylvester's equation](https://en.wikipedia.org/wiki/Sylvester_equation), which we only need to solve once for every new order.
-This is the only step in the algorithm that requires a direct multiplication by $\mathcal{H}'_{S}$.
-In the eigenbasis of $H_0$, the solution of Sylvester's equation is $V_{\mathbf{n}, ij} = (\mathcal{Y}_{R} - [\mathcal{V},
-\mathcal{H}'_{S}]_{R})_{\mathbf{n}, ij}/(E_i - E_j)$, where $E_i$ are the eigenvalues of $H_0$.
+Equation {eq}`sylvester` is a [Sylvester's equation](https://en.wikipedia.org/wiki/Sylvester_equation), which we only need to solve once for every new order.
+Because $\mathcal{V}$ is anti-Hermitian, $[\mathcal{V}, \mathcal{H}'_{S}] = \mathcal{V}\mathcal{H}'_{S} + \textrm{h.c.}$, where $\textrm{h.c.}$ is the Hermitian conjugate.
+Therefore $\mathcal{V}\mathcal{H}'_{S}$ is the only product by $\mathcal{H}'_{S}$ in the algorithm.
+In the eigenbasis of $H_0$, the solution of Sylvester's equation is $V_{\mathbf{n}, ij} = Y_{\mathbf{n}, ij}/(E_j - E_i)$, where $\mathcal{Y}$ is the right hand side of Eq. {eq}`sylvester` and $E_i$ are the eigenvalues of $H_0$.
 However, even if the eigenbasis of $H_0$ is not available, there are efficient algorithms to solve Sylvester's equation, see [below](#implicit).
 
 ## Actual algorithm
 
 We now have the complete algorithm:
 
-1. Define series $\mathcal{U}'$ and $\mathcal{X}$ and make use of their block structure and Hermiticity.
-2. To define the Hermitian part $\mathcal{U}'$, use $\mathcal{W} = -\mathcal{U}'^\dagger\mathcal{U}'/2$.
-3. To find the antihermitian part of $\mathcal{U}'$, solve Sylvester's equation  $[\mathcal{V}, H_0] = (\mathcal{Y} - [\mathcal{V}, \mathcal{H}'_{S}])_{R}$. This requires $\mathcal{X}$.
-4. To find the antihermitian part of $\mathcal{X}$, define $\mathcal{Z} = (-\mathcal{U}'^\dagger\mathcal{X} + \mathcal{X}^\dagger\mathcal{U}')/2$.
-5. For the Hermitian part of $\mathcal{X}$, use $\mathcal{Y} = (-\mathcal{U}'^\dagger\mathcal{X} + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U})_{R} + [\mathcal{V}, \mathcal{H}'_{S}]_{S}$.
-6. Compute the effective Hamiltonian as $\tilde{\mathcal{H}}_{S} = \mathcal{H}_{S} - \mathcal{X} - \mathcal{U}'^\dagger \mathcal{X} + \mathcal{U}^\dagger\mathcal{H}'_{R}\mathcal{U}$.
+1. Define series $\mathcal{U}' = \mathcal{W} + \mathcal{V}$ and $\mathcal{D}$, and make use of their block structure and Hermiticity.
+2. To define the Hermitian part of $\mathcal{U}'$, use $\mathcal{W} = -\mathcal{U}'^\dagger\mathcal{U}'/2$.
+3. Compute $\mathcal{X} = \mathcal{H}'_{R}\mathcal{U}' - \mathcal{U}'\mathcal{D}$.
+4. To find the anti-Hermitian part of $\mathcal{U}'$, solve Sylvester's equation {eq}`sylvester`.
+5. Compute the selected correction $\mathcal{D}$ using Eq. {eq}`D_S`.
+6. Compute the effective Hamiltonian as $\tilde{\mathcal{H}} = \mathcal{H}_{S} + \mathcal{D}$.
 
-::::{admonition} Extra optimization: common subexpression elimination
+:::{admonition} Extra optimization: $2\times 2$ block diagonalization
 :class: dropdown info
 
-We further optimize the algorithm by reusing products that are needed in several places.
+If $\mathcal{A}_{S}$ is the block-diagonal part of a $2\times 2$ block matrix, then $\mathcal{W}$ is block-diagonal, as we showed when comparing with the Schrieffer-Wolff transformation.
+Then $[\mathcal{W}, \mathcal{H}_{S}]_{R} = 0$, and the remaining part of $\mathcal{X}$ is Hermitian.
+We therefore replace $(\mathcal{X} + \mathcal{X}^\dagger)_{R}/2$ with $\mathcal{X}_{R}$ and only compute one of its offdiagonal blocks:
 
-For selective diagonalization, we evaluate $\mathcal{Y}_S$ directly from
-$[\mathcal{V}, \mathcal{H}'_S]_S$ and reuse the product
-$\mathcal{V}\mathcal{H}'_S$, avoiding its reconstruction from $\mathcal{X}$.
+$$
+\mathcal{X}^{BA} = \mathcal{H}'^{BA}\mathcal{W}^{AA} - \mathcal{V}^{BA}\mathcal{D}^{AA}.
+$$
 
-Firstly, we rewrite the expressions for $\mathcal{Z}$ and $\tilde{\mathcal{H}}$ by utilizing the Hermitian conjugate of $\mathcal{U}'^\dagger \mathcal{X}$ without recomputing it:
+The other quantities required for $\tilde{\mathcal{H}}^{AA}$ are
 
 $$
 \begin{gather*}
-\mathcal{Z} = \frac{1}{2}[(-\mathcal{U}'^\dagger \mathcal{X})- \textrm{h.c.}],\\
-\tilde{\mathcal{H}} = \mathcal{H}_{S} + \mathcal{U}^\dagger \mathcal{H}'_{R} \mathcal{U} - (\mathcal{U}'^\dagger \mathcal{X} + \textrm{h.c.})/2 - \mathcal{Y}_{S},
+\mathcal{X}^{AA} = \mathcal{H}'^{AB}\mathcal{V}^{BA} - \mathcal{W}^{AA}\mathcal{D}^{AA}, \quad
+\mathcal{D}^{AA} = \frac{1}{2}(\mathcal{X}^{AA} + \textrm{h.c.}),\\
+\mathcal{W}^{AA} = -\frac{1}{2}\left[(\mathcal{W}^{AA})^2 + (\mathcal{V}^{BA})^\dagger\mathcal{V}^{BA}\right].
 \end{gather*}
 $$
 
-where $\textrm{h.c.}$ is the Hermitian conjugate, and $\mathcal{Z}$ drops out from  $\tilde{\mathcal{H}}_{S}$ because $\mathcal{Z}$ is anti-Hermitian.
-
-To compute $\mathcal{U}^\dagger \mathcal{H}'_{R} \mathcal{U}$ faster, we express it using $\mathcal{A} \equiv \mathcal{H}'_{R}\mathcal{U}'$:
-
-$$
-\mathcal{U}^\dagger \mathcal{H}'_{R} \mathcal{U} = \mathcal{H}'_{R} + \mathcal{A} + \mathcal{A}^\dagger + \mathcal{U}'^\dagger \mathcal{A}.
-$$
-
-To further optimize the computations, we observe that some products appear both in $\mathcal{U}'^\dagger \mathcal{X}$ and $\mathcal{U}^\dagger \mathcal{H}'_{R} \mathcal{U}$.
-We reuse these products by introducing $\mathcal{B} = \mathcal{X} - \mathcal{H}'_{R} - \mathcal{A}$.
-
-
-Using this definition, we first express the remaining part of $\mathcal{B}$ as follows:
-
-$$
-\toggle{
-  \mathcal{B}_{R} = \texttip{\color{red}{\ldots}}{click to expand} = -(\mathcal{U'}^\dagger \mathcal{B})_{R},
-}{
-  \begin{align*}
-  \mathcal{B}_{R} &= \left[\mathcal{X} - \mathcal{H}'_{R} - \mathcal{A} \right]_{R}\\
-  &= \left[\mathcal{A}^\dagger + \mathcal{U}'^\dagger\mathcal{A} - \mathcal{U}'^\dagger \mathcal{X} \right]_{R}\\
-  &= \left[\mathcal{U}'^\dagger\mathcal{H}'_{R} + \mathcal{U}'^\dagger\mathcal{A} - \mathcal{U}'^\dagger \mathcal{X} \right]_{R}\\
-  &= -(\mathcal{U'}^\dagger \mathcal{B})_{R},
-  \end{align*}
-}
-\endtoggle
-$$
-where we also used Eq. {eq}`Y` and the definition of $\mathcal{A}$.
-
-The selected part of $\mathcal{B}$ is then
-
-$$
-\toggle{
-  \mathcal{B}_{S} = \texttip{\color{red}{\ldots}}{click to expand} = \left[\frac{1}{2}[(-\mathcal{U}'^\dagger \mathcal{B})- \textrm{h.c.}] + [\mathcal{VH}'_{S} +\textrm{h.c.}] - \frac{1}{2}[\mathcal{A}^\dagger + \mathcal{A} ]\right]_{S},
-}{
-\begin{align*}
-  \mathcal{B}_{S} &= \left[\mathcal{Y} + \mathcal{Z} - \mathcal{H}'_{R} - \mathcal{A}\right]_{S} \\
-  &= \left[\frac{1}{2}[(-\mathcal{U}'^\dagger \mathcal{X})- \textrm{h.c.}] + \mathcal{Y} - \mathcal{A}\right]_{S} \\
-  &= \left[\frac{1}{2}[(-\mathcal{U}'^\dagger [\mathcal{X} - \mathcal{H}'_{R} - \mathcal{A}])- \textrm{h.c.}] + \mathcal{Y} - \frac{1}{2}[\mathcal{A}^\dagger + \mathcal{A} ] + {\frac{1}{2}[( - \mathcal{U}'^\dagger\mathcal{A} ) - \textrm{h.c.}]}\right]_{S}, \\
-  &= \left[\frac{1}{2}[(-\mathcal{U}'^\dagger \mathcal{B})- \textrm{h.c.}] + [\mathcal{VH}'_{S} +\textrm{h.c.}] - \frac{1}{2}[\mathcal{A}^\dagger + \mathcal{A} ]\right]_{S},
-  \end{align*}
-}
-\endtoggle
-$$
-where we used Eq. {eq}`Z` and that the $\mathcal{U}'^\dagger \mathcal{A}$ is Hermitian.
-
-Using $\mathcal{B}$ changes the relation for $\mathcal{V}$ in Eq. {eq}`sylvester` to
-
-:::{math}
-:label: sylvester_optimized
-[\mathcal{V},H_0] = \left(\mathcal{B} - \mathcal{H}' - \mathcal{A} - [\mathcal{V}, \mathcal{H}'_{S}]\right)_{R}.
+These relations contain neither $\mathcal{W}^{BB}$ nor $\mathcal{D}^{BB}$, and the only $BB$ block that enters the calculation of $\tilde{\mathcal{H}}^{AA}$ is that of the original Hamiltonian.
 :::
 
-Finally, we compute the selected part of $\tilde{\mathcal{H}}$ as
+:::{admonition} Does the cost depend on the requested block?
+:class: dropdown info
 
-$$
-\tilde{\mathcal{H}}_{S} = \mathcal{H}_{S} + (\mathcal{A} - \mathcal{U}^\dagger \mathcal{B} + 2\mathcal{VH}'_{S} + \textrm{h.c.})_{S}/2.
-$$
+In a $2\times 2$ block diagonalization, yes.
+Computing both $\tilde{\mathcal{H}}^{AA}$ and $\tilde{\mathcal{H}}^{BB}$ requires $\mathcal{V}^{BA}$, which we obtain from $\mathcal{X}^{BA}$, and therefore from $\mathcal{W}^{AA}$ and $\mathcal{D}^{AA}$.
+Computing $\tilde{\mathcal{H}}^{BB}$ additionally requires $\mathcal{W}^{BB}$ and $\mathcal{D}^{BB}$, whose products involve $BB$ blocks.
+For a perturbation that is linear in a single parameter, computing only the 8-th order takes 62 matrix products for $\tilde{\mathcal{H}}^{AA}$, 86 for $\tilde{\mathcal{H}}^{BB}$, and 92 for both.
+The difference in run time is larger if $B$ is larger than $A$, and therefore the smaller block, or the only block of interest, should come first.
 
-::::
+With three or more mutually coupled blocks, the effective Hamiltonian of every block depends on $\mathcal{U}'$ and $\mathcal{D}$ in all blocks.
+For three such blocks, the 8-th order takes 434 products for any one of $\tilde{\mathcal{H}}^{AA}$, $\tilde{\mathcal{H}}^{BB}$, and $\tilde{\mathcal{H}}^{CC}$, and 480 for all three.
+The order of the blocks then does not matter, and requesting a single block saves little.
+:::
 
 (implicit)=
 ## How to use Pymablock on large numerical Hamiltonians?
